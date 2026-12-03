@@ -8,7 +8,10 @@ import com.crowleysimon.podcasts.data.EpisodeRepository
 import com.crowleysimon.podcasts.data.PodcastEntity
 import com.crowleysimon.podcasts.data.PodcastRepository
 import com.crowleysimon.podcasts.data.QueueListItem
+import android.content.Context
+import com.crowleysimon.podcasts.R
 import com.crowleysimon.podcasts.data.QueueRepository
+import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.first
@@ -19,13 +22,14 @@ class PodcastLibrary @Inject constructor(
     private val episodes: EpisodeRepository,
     private val downloads: DownloadRepository,
     private val queue: QueueRepository,
+    @ApplicationContext private val context: Context,
 ) : LibrarySource {
 
     override suspend fun root(): List<LibraryEntry> = listOf(
-        LibraryEntry(id = QUEUE_ID, title = "Queue", isBrowsable = true),
-        LibraryEntry(id = SHOWS_ID, title = "Subscriptions", isBrowsable = true),
-        LibraryEntry(id = RECENT_ID, title = "Recent", isBrowsable = true),
-        LibraryEntry(id = DOWNLOADS_ID, title = "Downloads", isBrowsable = true),
+        LibraryEntry(id = QUEUE_ID, title = context.getString(R.string.title_queue), isBrowsable = true),
+        LibraryEntry(id = SHOWS_ID, title = context.getString(R.string.title_subscriptions), isBrowsable = true),
+        LibraryEntry(id = RECENT_ID, title = context.getString(R.string.title_recent), isBrowsable = true),
+        LibraryEntry(id = DOWNLOADS_ID, title = context.getString(R.string.title_downloads), isBrowsable = true),
     )
 
     override suspend fun children(parentId: String, page: Int, pageSize: Int): List<LibraryEntry> {
@@ -54,7 +58,7 @@ class PodcastLibrary @Inject constructor(
     }
 
     override suspend fun item(id: String): LibraryEntry? = when {
-        id == ROOT_ID -> LibraryEntry(id = ROOT_ID, title = "Podcasts", isBrowsable = true)
+        id == ROOT_ID -> LibraryEntry(id = ROOT_ID, title = context.getString(R.string.app_name), isBrowsable = true)
         id.startsWith(PODCAST_PREFIX) ->
             podcasts.getPodcast(id.removePrefix(PODCAST_PREFIX))
                 ?.takeIf { it.deletedAt == null }

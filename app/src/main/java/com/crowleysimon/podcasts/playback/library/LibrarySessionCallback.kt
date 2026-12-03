@@ -1,5 +1,6 @@
 package com.crowleysimon.podcasts.playback.library
 
+import android.content.Context
 import android.net.Uri
 import androidx.annotation.OptIn
 import androidx.media3.common.MediaItem
@@ -10,6 +11,7 @@ import androidx.media3.session.MediaLibraryService.LibraryParams
 import androidx.media3.session.MediaLibraryService.MediaLibrarySession
 import androidx.media3.session.MediaSession
 import androidx.media3.session.SessionError
+import com.crowleysimon.podcasts.R
 import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.SettableFuture
@@ -26,7 +28,21 @@ open class LibrarySessionCallback(
     private val library: LibrarySource,
     private val scope: CoroutineScope,
     private val dispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
+    private val context: Context,
 ) : MediaLibrarySession.Callback {
+
+    constructor(
+        library: LibrarySource,
+        scope: CoroutineScope,
+        context: Context,
+    ) : this(library, scope, Dispatchers.Main.immediate, context)
+
+    constructor(
+        context: Context,
+        library: LibrarySource,
+        scope: CoroutineScope,
+        dispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
+    ) : this(library, scope, dispatcher, context)
 
     private val searchResults = SearchResultCache(library)
 
@@ -119,7 +135,7 @@ open class LibrarySessionCallback(
         .setMediaId(PodcastLibrary.ROOT_ID)
         .setMediaMetadata(
             MediaMetadata.Builder()
-                .setTitle("Podcasts")
+                .setTitle(context.getString(R.string.app_name))
                 .setIsBrowsable(true)
                 .setIsPlayable(false)
                 .build(),

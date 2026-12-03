@@ -49,7 +49,7 @@
     <string name="title_queue">Queue</string>
     <string name="title_subscriptions">Subscriptions</string>
     <string name="title_downloads">Downloads</string>
-    <string name="title_search">Search</string>
+    <string name="title_recent">Recent</string>    <string name="title_search">Search</string>
     <string name="title_stats">Stats</string>
     <string name="title_licences">Open source licences</string>
 

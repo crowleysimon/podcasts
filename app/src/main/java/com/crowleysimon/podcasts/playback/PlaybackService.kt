@@ -180,7 +180,7 @@ class PlaybackService : MediaLibraryService() {
             onEndOfEpisodeChanged = { enabled -> exoPlayer.setPauseAtEndOfMediaItems(enabled) },
         )
         synchronizer = QueueSynchronizer(Media3QueuePlaylist(exoPlayer), PlaybackMediaItems::forEntry)
-        mediaSession = MediaLibrarySession.Builder(this, exoPlayer, object : LibrarySessionCallback(library, serviceScope) {
+        mediaSession = MediaLibrarySession.Builder(this, exoPlayer, object : LibrarySessionCallback(library, serviceScope, this) {
             override fun onConnect(
                 session: MediaSession,
                 controller: MediaSession.ControllerInfo,

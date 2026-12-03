@@ -10,6 +10,7 @@ import com.crowleysimon.podcasts.data.EpisodeRepository
 import com.crowleysimon.podcasts.data.PodcastEntity
 import com.crowleysimon.podcasts.data.PodcastRepository
 import com.crowleysimon.podcasts.data.PodcastsDatabase
+import com.crowleysimon.podcasts.R
 import com.crowleysimon.podcasts.data.QueueRepository
 import java.time.Clock
 import java.time.Instant
@@ -31,11 +32,13 @@ class PodcastLibraryTest {
     private lateinit var podcasts: PodcastRepository
     private lateinit var episodes: EpisodeRepository
     private val clock = Clock.fixed(Instant.parse("2026-09-14T10:00:00Z"), ZoneId.of("UTC"))
+    private lateinit var context: Context
 
     @Before
     fun setUp() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        database = Room.inMemoryDatabaseBuilder(context, PodcastsDatabase::class.java)
+        context = ApplicationProvider.getApplicationContext()
+        val ctx = context
+        database = Room.inMemoryDatabaseBuilder(ctx, PodcastsDatabase::class.java)
             .allowMainThreadQueries()
             .setQueryExecutor { it.run() }
             .build()
@@ -46,6 +49,7 @@ class PodcastLibraryTest {
             episodes = episodes,
             downloads = DownloadRepository(database.podcastDao(), clock, context),
             queue = QueueRepository(database.podcastDao(), clock),
+            context = context,
         )
     }
 
@@ -138,6 +142,17 @@ class PodcastLibraryTest {
             root.map { it.id },
         )
         assertTrue(root.all { it.isBrowsable && !it.isPlayable })
+    }
+
+    @Test
+    fun rootTitlesUseStringResources() = runTest {
+        val root = library.root()
+
+        assertEquals(context.getString(R.string.title_queue), root[0].title)
+        assertEquals(context.getString(R.string.title_subscriptions), root[1].title)
+        assertEquals(context.getString(R.string.title_recent), root[2].title)
+        assertEquals(context.getString(R.string.title_downloads), root[3].title)
+        assertEquals(context.getString(R.string.app_name), library.item(PodcastLibrary.ROOT_ID)?.title)
     }
 
     @Test

@@ -1,6 +1,8 @@
 package com.crowleysimon.podcasts.playback.library
 
+import android.content.Context
 import androidx.media3.session.LibraryResult
+import androidx.test.core.app.ApplicationProvider
 import java.util.concurrent.CancellationException
 import java.util.concurrent.ExecutionException
 import kotlinx.coroutines.CompletableDeferred
@@ -21,9 +23,12 @@ import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
 class LibrarySessionCallbackTest {
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+
     private val callback = LibrarySessionCallback(
         library = EmptyLibrary,
         scope = CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined),
+        context = context,
     )
 
     private object EmptyLibrary : LibrarySource {
@@ -124,7 +129,7 @@ class LibrarySessionCallbackTest {
     fun futureFailsWhenTheScopeIsAlreadyCancelled() {
         val scope = CoroutineScope(Job())
         scope.cancel()
-        val callback = LibrarySessionCallback(EmptyLibrary, scope)
+        val callback = LibrarySessionCallback(EmptyLibrary, scope, context)
 
         val future = callback.future { 1 }
 
@@ -140,7 +145,7 @@ class LibrarySessionCallbackTest {
     @Test
     fun futureCancelledByTheCallerStaysCancelled() = runTest {
         val scope = CoroutineScope(StandardTestDispatcher(testScheduler))
-        val callback = LibrarySessionCallback(EmptyLibrary, scope)
+        val callback = LibrarySessionCallback(EmptyLibrary, scope, context)
         val release = CompletableDeferred<Unit>()
 
         val future = callback.future {
