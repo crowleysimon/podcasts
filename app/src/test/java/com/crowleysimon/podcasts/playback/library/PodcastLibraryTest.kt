@@ -156,6 +156,15 @@ class PodcastLibraryTest {
     }
 
     @Test
+    fun podcastLibraryUsesContextForTitles() {
+        val constructors = Class.forName("com.crowleysimon.podcasts.playback.library.PodcastLibrary").declaredConstructors
+        val hasContext = constructors.any { ctor ->
+            ctor.parameterTypes.any { it.name == "android.content.Context" }
+        }
+        assertTrue(hasContext)
+    }
+
+    @Test
     fun rootChildrenReturnsTheFourTabs() = runTest {
         val children = library.children(PodcastLibrary.ROOT_ID, page = 0, pageSize = 50)
 
