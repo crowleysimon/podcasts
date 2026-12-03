@@ -1,0 +1,302 @@
+<resources>
+    <string name="app_name">Podcasts</string>
+    <string name="playback_channel_name">Playback</string>
+    <string name="downloads_channel_name">Downloads</string>
+
+    <!-- Shared -->
+    <string name="common_cancel">Cancel</string>
+    <string name="common_on">On</string>
+    <string name="common_off">Off</string>
+
+    <!-- Episode rows and state badges -->
+    <string name="episode_remaining_suffix">"  ·  %1$s left"</string>
+    <string name="episode_duration_suffix">"  ·  %1$s"</string>
+    <string name="episode_insecure_url">Insecure URL</string>
+    <string name="cd_playing">Playing</string>
+    <string name="cd_paused">Paused</string>
+    <string name="cd_play">Play</string>
+    <string name="cd_pause">Pause</string>
+    <string name="cd_selected">Selected</string>
+    <string name="cd_played">Played</string>
+    <string name="cd_queued">Queued</string>
+    <string name="cd_downloaded">Downloaded</string>
+    <string name="cd_downloading">Downloading</string>
+    <string name="cd_download_queued">Download queued</string>
+    <string name="cd_download_failed">Download failed</string>
+    <string name="podcast_auto_download">auto-download</string>
+    <string name="podcast_notify_off">notify off</string>
+    <string name="queue_now_playing_row">Now playing: %1$s</string>
+
+    <!-- Notifications -->
+    <string name="notification_new_episodes_title">New episodes</string>
+    <plurals name="notification_new_episodes">
+        <item quantity="one">%1$d new episode from %2$s</item>
+        <item quantity="other">%1$d new episodes from %2$s</item>
+    </plurals>
+    <plurals name="notification_shows">
+        <item quantity="one">%1$d show</item>
+        <item quantity="other">%1$d shows</item>
+    </plurals>
+    <plurals name="notification_downloading">
+        <item quantity="one">Downloading %1$d episode</item>
+        <item quantity="other">Downloading %1$d episodes</item>
+    </plurals>
+
+    <!-- Common screen titles -->
+    <string name="title_home">Podcasts</string>
+    <string name="title_more">More</string>
+    <string name="title_settings">Settings</string>
+    <string name="title_queue">Queue</string>
+    <string name="title_subscriptions">Subscriptions</string>
+    <string name="title_downloads">Downloads</string>
+    <string name="title_search">Search</string>
+    <string name="title_stats">Stats</string>
+    <string name="title_licences">Open source licences</string>
+
+    <!-- Shared hints -->
+    <string name="hint_open">Open</string>
+    <string name="hint_close">Close</string>
+    <string name="hint_choose">Choose</string>
+    <string name="hint_play_pause">Play/Pause</string>
+    <string name="hint_player">Player</string>
+    <string name="hint_more">More</string>
+    <string name="hint_seek">Seek</string>
+    <string name="hint_adjust">Adjust</string>
+    <string name="hint_list">List</string>
+
+    <!-- Shared empty state -->
+    <string name="empty_no_podcasts">No podcasts yet — open More to search or add a feed URL</string>
+
+    <!-- Home -->
+    <string name="home_refresh_failed">Some shows failed to refresh — OK to retry</string>
+    <string name="home_tab_in_progress">In progress</string>
+    <string name="home_tab_new_releases">New releases</string>
+    <string name="home_empty_in_progress">Nothing in progress — episodes you start show up here</string>
+    <string name="home_empty_new_releases">No new episodes yet</string>
+    <string name="home_hint_new_releases">Press ► for New releases</string>
+    <string name="home_hint_in_progress">Press ◄ for In progress</string>
+
+    <!-- More -->
+    <string name="more_refresh_now">Refresh now</string>
+    <string name="more_add_by_url">Add by URL</string>
+    <string name="more_import_opml">Import OPML</string>
+    <string name="more_export_opml">Export OPML</string>
+    <string name="more_failed_feed_retry">Failed: %1$s — OK to retry</string>
+
+    <!-- Settings -->
+    <string name="settings_notifications_blocked">Notifications are off in system settings — OK to open</string>
+    <string name="settings_hint_bar">Hint bar: %1$s</string>
+    <string name="hint_style_default">Default</string>
+    <string name="hint_style_compact">Compact</string>
+    <string name="settings_theme">Theme: %1$s</string>
+    <string name="settings_refresh_interval">Refresh interval: %1$d min</string>
+    <string name="settings_wifi_only">Wi-Fi only: %1$s</string>
+    <string name="settings_notifications">Notifications: %1$s</string>
+    <string name="settings_auto_download_count">Auto-download count: %1$d</string>
+    <string name="settings_auto_cleanup">Auto-cleanup played downloads: %1$s</string>
+    <string name="settings_smart_download">Smart download: %1$s</string>
+    <string name="settings_storage_cap">Storage cap: %1$s</string>
+    <string name="settings_default_speed">Default speed: %1$s×</string>
+    <string name="settings_skip_back">Skip back: %1$d s</string>
+    <string name="settings_skip_forward">Skip forward: %1$d s</string>
+    <string name="settings_skip_silence">Skip silence: %1$s</string>
+    <string name="settings_volume_boost">Volume boost: %1$s</string>
+    <string name="settings_clear_cache">Clear image cache: %1$s</string>
+    <string name="settings_version">Podcasts v%1$s</string>
+    <string name="settings_follow_family">Follow family</string>
+    <string name="settings_download_paused">Auto-download paused: storage cap reached with only unplayed downloads</string>
+
+    <!-- Shared actions -->
+    <string name="action_share_episode">Share episode</string>
+    <string name="action_open_episode_page">Open episode page</string>
+    <string name="action_open_website">Open website</string>
+    <string name="action_share_feed">Share feed URL</string>
+    <string name="action_unsubscribe">Unsubscribe</string>
+
+    <!-- Show -->
+    <string name="show_filter_all">All</string>
+    <string name="show_filter_unplayed">Unplayed</string>
+    <string name="show_filter_downloaded">Downloaded</string>
+    <string name="show_untitled">Show</string>
+    <string name="show_filter_label">Filter: %1$s</string>
+    <string name="show_empty">No episodes</string>
+    <string name="show_empty_unplayed">No unplayed episodes</string>
+    <string name="show_empty_downloaded">No downloaded episodes</string>
+    <string name="show_refresh_failed">Refresh failed — OK to retry</string>
+    <plurals name="show_episode_count">
+        <item quantity="one">%1$d episode</item>
+        <item quantity="other">%1$d episodes</item>
+    </plurals>
+
+    <!-- Show options -->
+    <string name="title_show_options">Show options</string>
+    <string name="show_more_refresh">Refresh this show</string>
+    <string name="show_more_auto_download_on">Auto-download: newest %1$d — OK for off</string>
+    <string name="show_more_auto_download_off">Auto-download: Off — OK for newest %1$d</string>
+    <string name="show_more_notify">Notify new episodes: %1$s</string>
+    <string name="show_more_skip_intro">Skip intro: %1$s</string>
+    <string name="show_more_skip_outro">Skip outro: %1$s</string>
+    <string name="show_more_skip_seconds">%1$d s</string>
+    <string name="show_more_mark_all_played">Mark all played</string>
+    <string name="show_more_mark_all_played_message">Mark every episode in %1$s as played?</string>
+    <string name="show_more_mark_all_played_confirm">Mark all</string>
+    <string name="show_more_unsubscribe_message">Remove %1$s and its episodes?</string>
+
+    <!-- Episode -->
+    <string name="episode_action_play">Play/Resume</string>
+    <string name="episode_action_pause">Pause</string>
+    <string name="episode_action_add_to_queue">Add to queue</string>
+    <string name="episode_action_remove_from_queue">Remove from queue</string>
+    <string name="episode_action_mark_played">Mark played</string>
+    <string name="episode_action_mark_unplayed">Mark unplayed</string>
+    <string name="episode_action_move_to_top">Move to top of queue</string>
+    <string name="episode_action_links">Links (%1$d)</string>
+    <string name="episode_show_notes">Show notes</string>
+    <string name="episode_note_bullet">•  %1$s</string>
+    <string name="episode_note_image">[image] %1$s</string>
+    <string name="episode_download_download">Download</string>
+    <string name="episode_download_queued">Queued</string>
+    <string name="episode_download_downloading">Downloading…</string>
+    <string name="episode_download_progress">Downloading %1$d%%</string>
+    <string name="episode_download_delete">Delete download</string>
+    <string name="episode_download_delete_message">Delete the downloaded audio file? It can be downloaded again.</string>
+    <string name="episode_download_delete_confirm">Delete</string>
+    <string name="episode_download_retry">Retry download — %1$s</string>
+    <string name="episode_download_failed">failed</string>
+
+    <!-- Episode options -->
+    <string name="title_episode_options">Episode options</string>
+
+    <!-- Now Playing -->
+    <string name="title_now_playing">Now Playing</string>
+    <string name="np_nothing_playing">Nothing is playing</string>
+    <string name="np_speed">Speed</string>
+    <string name="np_sleep">Sleep</string>
+    <string name="np_sleep_end_of_episode">End of episode</string>
+    <string name="np_chapters">Chapters (%1$d)</string>
+    <string name="np_up_next">Up Next (%1$d)</string>
+    <string name="np_episode_details">Episode details</string>
+    <string name="np_setting_value">%1$s: %2$s</string>
+    <string name="np_seek_back">−%1$d s</string>
+    <string name="np_seek_forward">+%1$d s</string>
+    <string name="np_download_queued">Download: queued</string>
+    <string name="np_download_progress">Download: in progress</string>
+    <string name="np_download_delete">Download: delete</string>
+    <string name="np_download_retry">Download: retry — %1$s</string>
+    <string name="np_download_download">Download</string>
+
+    <!-- Pickers -->
+    <string name="title_playback_speed">Playback speed</string>
+    <string name="speed_current">Current: %1$s×</string>
+    <string name="speed_reset_default">Reset to default</string>
+    <string name="title_sleep_timer">Sleep timer</string>
+    <string name="sleep_current">Current: %1$s</string>
+    <string name="sleep_extend_one">Extend +1 min</string>
+    <string name="sleep_extend_five">Extend +5 min</string>
+
+    <!-- Queue -->
+    <string name="queue_empty">Queue is empty — use Add to queue on an episode</string>
+    <string name="queue_clear">Clear queue</string>
+    <string name="queue_clear_message">Remove every episode from the queue?</string>
+    <string name="queue_clear_confirm">Clear</string>
+    <string name="queue_mark_all_played_and_clear">Mark all played and clear</string>
+    <string name="queue_play_next">Play next</string>
+    <string name="queue_move_up">Move up</string>
+    <string name="queue_move_down">Move down</string>
+    <string name="queue_remove">Remove</string>
+    <string name="queue_add_to_top">Add to top</string>
+    <string name="action_open_episode">Open episode</string>
+    <string name="title_queue_options">Queue options</string>
+    <plurals name="queue_episode_count">
+        <item quantity="one">%1$d episode</item>
+        <item quantity="other">%1$d episodes</item>
+    </plurals>
+
+    <!-- Search -->
+    <string name="search_field_prefix">"Search: "</string>
+    <string name="search_subscribed">Subscribed</string>
+    <string name="search_unavailable">Apple Podcasts unavailable — OK to retry</string>
+    <string name="search_no_results">No results for \"%1$s\" — OK to search</string>
+    <string name="search_searching">Searching…</string>
+    <string name="hint_results">Results</string>
+    <string name="hint_search_down">to search</string>
+    <plurals name="search_result_episode_count">
+        <item quantity="one">%1$d episode</item>
+        <item quantity="other">%1$d episodes</item>
+    </plurals>
+
+    <!-- Preview -->
+    <string name="title_preview">Preview</string>
+    <string name="preview_loading">Loading feed…</string>
+    <string name="preview_subscribe">Subscribe</string>
+    <string name="preview_open_show">Open show</string>
+    <plurals name="preview_episode_count">
+        <item quantity="one">%1$d episode</item>
+        <item quantity="other">%1$d episodes</item>
+    </plurals>
+
+    <!-- Downloads -->
+    <string name="downloads_empty">No downloaded episodes</string>
+    <string name="downloads_failed">Failed</string>
+    <string name="downloads_retry_all">Retry all</string>
+    <string name="title_downloads_options">Downloads options</string>
+    <string name="downloads_delete_all">Delete all downloads</string>
+    <string name="downloads_delete_all_message">Delete every downloaded audio file? They can be downloaded again.</string>
+    <string name="downloads_delete_all_confirm">Delete all</string>
+
+    <!-- Add by URL -->
+    <string name="title_add_by_url">Add by URL</string>
+    <string name="addurl_field_prefix">"URL: "</string>
+    <string name="addurl_already_subscribed">Already subscribed — Open show</string>
+    <string name="addurl_preview">Preview: %1$s</string>
+    <string name="addurl_fetch">Fetch</string>
+
+    <!-- Chapters and links -->
+    <string name="title_chapters">Chapters</string>
+    <string name="chapters_empty">No chapters for this episode</string>
+    <string name="title_links">Links</string>
+    <string name="links_empty">No links in show notes</string>
+    <plurals name="links_found">
+        <item quantity="one">%1$d found</item>
+        <item quantity="other">%1$d found</item>
+    </plurals>
+    <string name="chapters_source_podcasting">Podcasting 2.0</string>
+    <string name="chapters_source_id3">ID3</string>
+
+    <!-- Stats -->
+    <string name="stats_empty">No listening yet — play an episode and your stats will show up here</string>
+    <string name="stats_tracking_since">Tracking since %1$s</string>
+    <string name="stats_time_listened">Time listened</string>
+    <string name="stats_time_saved">Time saved</string>
+    <string name="stats_variable_speed">Variable speed</string>
+    <string name="stats_trimmed_silence">Trimmed silence</string>
+    <string name="stats_skipped_intros">Skipped intros &amp; outros</string>
+    <string name="stats_episodes_finished">Episodes finished</string>
+
+    <!-- Licences -->
+    <string name="licences_full_text">Full text</string>
+    <string name="title_licence_fallback">Licence</string>
+    <string name="licence_unavailable">Licence text not available</string>
+    <plurals name="licences_library_count">
+        <item quantity="one">%1$d library</item>
+        <item quantity="other">%1$d libraries</item>
+    </plurals>
+    <!-- Relative timestamps stay compact ("5m", not "5 min ago") because they sit
+         in a dense list. The compactness is a layout decision, not a reason to
+         leave the strings untranslatable. -->
+    <string name="time_now">now</string>
+    <string name="time_minutes_short">%1$dm</string>
+    <string name="time_hours_short">%1$dh</string>
+    <string name="time_days_short">%1$dd</string>
+    <string name="time_weeks_short">%1$dw</string>
+    <string name="time_just_now">just now</string>
+    <string name="time_ago_short">%1$s ago</string>
+    <string name="home_refresh_skipped_metered">Wi-Fi only — refresh skipped</string>
+    <string name="home_refresh_done">Updated just now · %1$d new</string>
+    <string name="home_refresh_running">Refreshing…</string>
+    <string name="home_updated_ago">Updated %1$s</string>
+    <string name="dot_separator"> · </string>
+    <string name="addurl_fetching">Fetching…</string>
+    <string name="addurl_https_only">Only https feeds are supported</string>
+    <string name="addurl_load_failed">Could not load feed</string>
+</resources>

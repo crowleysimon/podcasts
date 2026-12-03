@@ -1,0 +1,152 @@
+package com.crowleysimon.podcasts.playback.library
+
+import android.net.Uri
+import androidx.annotation.OptIn
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.session.LibraryResult
+import androidx.media3.session.MediaLibraryService.LibraryParams
+import androidx.media3.session.MediaLibraryService.MediaLibrarySession
+import androidx.media3.session.MediaSession
+import androidx.media3.session.SessionError
+import com.google.common.collect.ImmutableList
+import com.google.common.util.concurrent.ListenableFuture
+import com.google.common.util.concurrent.SettableFuture
+import java.io.File
+import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+
+@OptIn(UnstableApi::class)
+open class LibrarySessionCallback(
+    private val library: LibrarySource,
+    private val scope: CoroutineScope,
+    private val dispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
+) : MediaLibrarySession.Callback {
+
+    private val searchResults = SearchResultCache(library)
+
+    override fun onGetLibraryRoot(
+        session: MediaLibrarySession,
+        browser: MediaSession.ControllerInfo,
+        params: LibraryParams?,
+    ): ListenableFuture<LibraryResult<MediaItem>> = future {
+        LibraryResult.ofItem(rootItem(), params)
+    }
+
+    override fun onGetChildren(
+        session: MediaLibrarySession,
+        browser: MediaSession.ControllerInfo,
+        parentId: String,
+        page: Int,
+        pageSize: Int,
+        params: LibraryParams?,
+    ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = future {
+        LibraryResult.ofItemList(
+            library.children(parentId, page, pageSize).mapNotNull(::toMediaItem),
+            params,
+        )
+    }
+
+    override fun onGetItem(
+        session: MediaLibrarySession,
+        browser: MediaSession.ControllerInfo,
+        mediaId: String,
+    ): ListenableFuture<LibraryResult<MediaItem>> = future {
+        itemResult(library.item(mediaId))
+    }
+
+    override fun onSearch(
+        session: MediaLibrarySession,
+        browser: MediaSession.ControllerInfo,
+        query: String,
+        params: LibraryParams?,
+    ): ListenableFuture<LibraryResult<Void>> = future {
+        val results = searchResults.search(query)
+        if (query.isNotEmpty()) {
+            session.notifySearchResultChanged(browser, query, results.size, params)
+        }
+        LibraryResult.ofVoid(params)
+    }
+
+    override fun onGetSearchResult(
+        session: MediaLibrarySession,
+        browser: MediaSession.ControllerInfo,
+        query: String,
+        page: Int,
+        pageSize: Int,
+        params: LibraryParams?,
+    ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = future {
+        LibraryResult.ofItemList(
+            searchResults.page(query, page, pageSize).mapNotNull(::toMediaItem),
+            params,
+        )
+    }
+
+    internal fun itemResult(entry: LibraryEntry?): LibraryResult<MediaItem> =
+        entry?.let(::toMediaItem)
+            ?.let { LibraryResult.ofItem(it, null) }
+            // Media3 annotates ofError with SessionError codes; this is the same value as
+            // LibraryResult.RESULT_ERROR_BAD_VALUE.
+            ?: LibraryResult.ofError(SessionError.ERROR_BAD_VALUE)
+
+    internal fun toMediaItem(entry: LibraryEntry): MediaItem? {
+        val metadata = MediaMetadata.Builder()
+            .setTitle(entry.title)
+            .setArtist(entry.subtitle)
+            .setArtworkUri(entry.artworkUri?.let(Uri::parse))
+            .setIsBrowsable(entry.isBrowsable)
+            .setIsPlayable(entry.isPlayable)
+            .apply { entry.durationMs?.let(::setDurationMs) }
+            .build()
+        val builder = MediaItem.Builder()
+            .setMediaId(entry.id)
+            .setMediaMetadata(metadata)
+        if (entry.isPlayable) {
+            val uri = entry.downloadPath?.let { Uri.fromFile(File(it)) }
+                ?: entry.audioUrl?.let(Uri::parse)
+                ?: return null
+            builder.setUri(uri)
+        }
+        return builder.build()
+    }
+
+    private fun rootItem(): MediaItem = MediaItem.Builder()
+        .setMediaId(PodcastLibrary.ROOT_ID)
+        .setMediaMetadata(
+            MediaMetadata.Builder()
+                .setTitle("Podcasts")
+                .setIsBrowsable(true)
+                .setIsPlayable(false)
+                .build(),
+        )
+        .build()
+
+    internal fun <T> future(block: suspend () -> T): ListenableFuture<T> {
+        val future = SettableFuture.create<T>()
+        if (!scope.isActive) {
+            future.setException(CancellationException("Scope is cancelled"))
+            return future
+        }
+        scope.launch(dispatcher) {
+            try {
+                val value = block()
+                if (!future.isCancelled) {
+                    future.set(value)
+                }
+            } catch (cancellation: CancellationException) {
+                future.cancel(true)
+                throw cancellation
+            } catch (throwable: Throwable) {
+                if (!future.isCancelled) {
+                    future.setException(throwable)
+                }
+            }
+        }
+        return future
+    }
+}

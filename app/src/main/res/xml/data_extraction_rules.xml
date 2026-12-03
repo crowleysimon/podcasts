@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The Room database is deliberately excluded from *cloud* backup.
+
+  It holds the user's subscription list, playback position per episode, the play
+  queue and their listening history. That is a record of what someone listens to
+  and when, which is not ours to place in their Google account without them
+  asking for it. Restoring that data onto a different device from a backup is how
+  it would leave the device unencrypted and unattributable.
+
+  Device transfer is left alone on purpose: moving to a new phone is an explicit,
+  local, user-initiated action, and silently dropping someone's queue across a
+  phone upgrade would be worse than the exposure. If that trade ever needs to
+  change, it is a product decision, not a build tweak.
+
+  Downloads are excluded in both: they are large, re-downloadable, and already
+  present in the app's own storage.
+-->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="file" path="downloads/" />
+        <exclude domain="database" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="file" path="downloads/" />
+    </device-transfer>
+</data-extraction-rules>

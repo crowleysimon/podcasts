@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Android 11 and below read this file; 12+ uses data_extraction_rules.xml. The
+  reasoning is documented there and the two must agree.
+
+  The Room database holds the subscription list, per-episode playback position,
+  the play queue and listening history. That is a record of what someone listens
+  to and when, and it is not ours to place in their Google account unasked.
+-->
+<full-backup-content>
+    <exclude domain="file" path="downloads/" />
+    <exclude domain="database" />
+</full-backup-content>
