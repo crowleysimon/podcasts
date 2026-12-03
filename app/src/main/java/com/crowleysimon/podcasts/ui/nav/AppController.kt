@@ -138,7 +138,7 @@ class AppController(
                 else -> false
             }
 
-            Screen.More, Screen.Subscriptions, Screen.Search, Screen.Stats -> when (key) {
+            Screen.More, Screen.Subscriptions, Screen.Search, Screen.Stats, Screen.Settings -> when (key) {
                 HardwareKey.Pound -> togglePlayer()
 
                 else -> false

@@ -371,6 +371,18 @@ class GlobalKeyScreensFlowTest {
         composeRule.waitUntilExactlyOneExists(hasText("Search: ", substring = true), timeoutMillis = 5_000)
     }
 
+    @Test
+    fun poundOpensAndClosesThePlayerFromSettings() {
+        openMoreRow(8, "Settings")
+        composeRule.waitUntilExactlyOneExists(hasText("Theme: ", substring = true), timeoutMillis = 5_000)
+
+        press(KeyEvent.KEYCODE_POUND)
+        composeRule.waitUntilExactlyOneExists(hasText("Now Playing"), timeoutMillis = 5_000)
+
+        press(KeyEvent.KEYCODE_POUND)
+        composeRule.waitUntilExactlyOneExists(hasText("Theme: ", substring = true), timeoutMillis = 5_000)
+    }
+
     private companion object {
         const val SHOW_TITLE = "Global Key Show"
         const val EPISODE_ID = "global-key-episode"
