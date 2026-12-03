@@ -156,12 +156,13 @@ class PodcastLibraryTest {
     }
 
     @Test
-    fun podcastLibraryUsesContextForTitles() {
-        val constructors = Class.forName("com.crowleysimon.podcasts.playback.library.PodcastLibrary").declaredConstructors
-        val hasContext = constructors.any { ctor ->
-            ctor.parameterTypes.any { it.name == "android.content.Context" }
-        }
-        assertTrue(hasContext)
+    fun podcastLibraryTitlesUseStringResources() {
+        val sourceFile = java.io.File(System.getProperty("user.dir")).walkTopDown()
+            .firstOrNull { it.name == "PodcastLibrary.kt" && it.path.contains("playback/library") }
+            ?: error("PodcastLibrary.kt not found; cwd=${System.getProperty("user.dir")}")
+        val source = sourceFile.readText()
+        assertTrue(source.contains("R.string.title_queue"))
+        assertFalse(source.contains("title = \"Queue\""))
     }
 
     @Test
