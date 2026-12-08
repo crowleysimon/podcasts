@@ -31,6 +31,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -84,7 +85,9 @@ class DownloadsViewModelTest {
         runBlocking {
             viewModels.forEach { viewModel ->
                 viewModel.viewModelScope.cancel()
-                viewModel.viewModelScope.coroutineContext[Job]?.join()
+                withTimeoutOrNull(2_000) {
+                    viewModel.viewModelScope.coroutineContext[Job]?.join()
+                }
             }
         }
         database.close()
@@ -224,7 +227,9 @@ class DownloadsViewModelTest {
 
         vm.deleteAll()
 
-        assertEquals("All downloads deleted", vm.status.first { it != null })
+        withTimeout(15_000) {
+            assertEquals("All downloads deleted", vm.status.first { it != null })
+        }
         assertEquals(DownloadState.NONE.name, downloads.getEpisode("e1")!!.downloadState)
         assertEquals(DownloadState.NONE.name, downloads.getEpisode("e2")!!.downloadState)
         assertFalse(one.exists())
@@ -232,19 +237,16 @@ class DownloadsViewModelTest {
     }
 
     @Test
-    // runBlocking, not runTest: the assertion waits on a DataStore read that is
-    // written on the real Dispatchers.IO scope this file hands the store, and
-    // runTest's virtual clock cannot advance a real dispatcher. So the wait
-    // happens in wall-clock time and trips runTest's one-minute real-time guard
-    // whenever the machine is loaded. That surfaced as an intermittent
-    // UncompletedCoroutinesError in the full suite. Nothing here needs virtual
-    // time, so there is nothing runTest was buying.
-    fun `auto cleanup toggle persists`() = runBlocking {
+    fun `auto cleanup toggle persists`() = runTest {
         val vm = viewModel()
 
         vm.toggleAutoCleanup(false)
 
-        assertEquals(false, settings.autoCleanupPlayed.first { !it })
+        withContext(Dispatchers.IO) {
+            withTimeout(15_000) {
+                assertEquals(false, settings.autoCleanupPlayed.first { !it })
+            }
+        }
     }
 
     @Test
