@@ -106,8 +106,8 @@ android {
 
 tasks.withType<Test>().configureEach {
     maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 8)
-    forkEvery = 100
-    maxHeapSize = "2048m"
+    forkEvery = 60
+    maxHeapSize = "1536m"
     timeout.set(Duration.ofMinutes(12))
     testLogging {
         events("failed", "skipped")

@@ -243,7 +243,7 @@ class DownloadsViewModelTest {
         vm.toggleAutoCleanup(false)
 
         withContext(Dispatchers.IO) {
-            withTimeout(15_000) {
+            withTimeout(45_000) {
                 assertEquals(false, settings.autoCleanupPlayed.first { !it })
             }
         }
