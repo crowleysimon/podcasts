@@ -107,6 +107,10 @@ tasks.withType<Test>().configureEach {
     maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 8)
     forkEvery = 100
     maxHeapSize = "2048m"
+    timeout = java.time.Duration.ofMinutes(10)
+    testLogging {
+        events("started", "failed", "skipped")
+    }
 }
 
 // Mapping upload is the plugin's only job here: it is what turns R8's
