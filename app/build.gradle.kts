@@ -105,7 +105,7 @@ android {
 
 tasks.withType<Test>().configureEach {
     maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 8)
-    forkEvery = 40
+    forkEvery = 100
     maxHeapSize = "2048m"
 }
 
