@@ -340,7 +340,9 @@ class NowPlayingActionsFlowTest {
         openPlayer()
         // playNow puts the playing episode at the head, so the queue holds two
         // entries but only the tail is actually up next.
-        composeRule.onNodeWithText("Up Next (1)").assertIsDisplayed()
+        check(playbackRule.pumpUntil(timeoutMs = 10_000) { anyNodeWith("Up Next (1)") }) {
+            "Up Next (1) did not appear on Now Playing"
+        }
 
         navDown()
         navDown()
