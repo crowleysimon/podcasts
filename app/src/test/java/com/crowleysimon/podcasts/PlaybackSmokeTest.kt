@@ -688,15 +688,21 @@ class PlaybackSmokeTest {
         playbackRule.pumpUntil(timeoutMs = 15_000) {
             connection.state.value.currentEpisodeId == EPISODE_ID && connection.state.value.isPlaying
         }
-        playbackRule.pumpUntil(timeoutMs = 5_000) { queuedIds() == listOf(EPISODE_ID) }
+        check(playbackRule.pumpUntil(timeoutMs = 15_000) { queuedIds() == listOf(EPISODE_ID) }) {
+            "initial episode was not queued"
+        }
 
         addMediaItems(TAIL_EPISODE_ID)
-        playbackRule.pumpUntil(timeoutMs = 5_000) {
-            queuedIds().count { it == TAIL_EPISODE_ID } == 1
-        }
-        playbackRule.pumpUntil(timeoutMs = 5_000) {
-            timelineEpisodeIds() == listOf(EPISODE_ID, TAIL_EPISODE_ID)
-        }
+        check(
+            playbackRule.pumpUntil(timeoutMs = 15_000) {
+                queuedIds().count { it == TAIL_EPISODE_ID } == 1
+            },
+        ) { "tail episode was not queued" }
+        check(
+            playbackRule.pumpUntil(timeoutMs = 15_000) {
+                timelineEpisodeIds() == listOf(EPISODE_ID, TAIL_EPISODE_ID)
+            },
+        ) { "tail episode did not appear in timeline: ${timelineEpisodeIds()}" }
 
         assertEquals(1, timelineEpisodeIds().count { it == TAIL_EPISODE_ID })
         assertEquals(1, queuedIds().count { it == TAIL_EPISODE_ID })

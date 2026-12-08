@@ -29,6 +29,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -85,7 +87,7 @@ class FamilyPreferencesIntegrationTest {
     }
 
     @Test
-    fun `reflects family provider live updates and gives local overrides precedence until cleared`() = runBlocking {
+    fun `reflects family provider live updates and gives local overrides precedence until cleared`() = runTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         Robolectric.buildContentProvider(FakeFamilyPrefsProvider::class.java)
             .create(FamilyPreferencesContract.AUTHORITY)
@@ -119,9 +121,11 @@ class FamilyPreferencesIntegrationTest {
             FakeFamilyPrefsProvider.hint = "OFF"
             context.contentResolver.notifyChange(FamilyPreferencesContract.CONTENT_URI, null)
             shadowOf(Looper.getMainLooper()).idle()
-            withTimeout(45_000) {
-                assertEquals(ThemeMode.LIGHT, store.themeMode.first { it == ThemeMode.LIGHT })
-                assertEquals(HintBarStyle.OFF, store.hintBarStyle.first { it == HintBarStyle.OFF })
+            withContext(Dispatchers.IO) {
+                withTimeout(45_000) {
+                    assertEquals(ThemeMode.LIGHT, store.themeMode.first { it == ThemeMode.LIGHT })
+                    assertEquals(HintBarStyle.OFF, store.hintBarStyle.first { it == HintBarStyle.OFF })
+                }
             }
 
             // Local overrides take precedence over family values.
@@ -132,17 +136,21 @@ class FamilyPreferencesIntegrationTest {
             assertEquals(ThemeMode.DARK, store.themeModeOverride.first())
             assertEquals(HintBarStyle.DEFAULT, store.hintBarStyleOverride.first())
             assertTrue(store.hasAppearanceOverride.first())
-            withTimeout(45_000) {
-                assertTrue(viewModel.canFollowFamily.first { it })
+            withContext(Dispatchers.IO) {
+                withTimeout(45_000) {
+                    assertTrue(viewModel.canFollowFamily.first { it })
+                }
             }
 
             // Clearing overrides ("Follow family") returns to family provider values.
             viewModel.clearAppearanceOverrides()
             shadowOf(Looper.getMainLooper()).idle()
-            withTimeout(45_000) {
-                assertEquals(ThemeMode.LIGHT, store.themeMode.first { it == ThemeMode.LIGHT })
-                assertEquals(HintBarStyle.OFF, store.hintBarStyle.first { it == HintBarStyle.OFF })
-                assertFalse(viewModel.canFollowFamily.first { !it })
+            withContext(Dispatchers.IO) {
+                withTimeout(45_000) {
+                    assertEquals(ThemeMode.LIGHT, store.themeMode.first { it == ThemeMode.LIGHT })
+                    assertEquals(HintBarStyle.OFF, store.hintBarStyle.first { it == HintBarStyle.OFF })
+                    assertFalse(viewModel.canFollowFamily.first { !it })
+                }
             }
             assertNull(store.themeModeOverride.first())
             assertNull(store.hintBarStyleOverride.first())
