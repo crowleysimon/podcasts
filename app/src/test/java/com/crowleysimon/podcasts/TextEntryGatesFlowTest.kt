@@ -542,6 +542,20 @@ class TextEntryGatesFlowTest {
         )
     }
 
+    @Test
+    fun upFromAddUrlActionRowReturnsFocusToTheUrlField() {
+        openAddUrl()
+        type("https://example.com/feed.xml")
+
+        press(KeyEvent.KEYCODE_DPAD_DOWN)
+        composeRule.onNode(hasSetTextAction()).assertIsNotFocused()
+        composeRule.onNodeWithTag("addurl-action").assertIsFocused()
+
+        // Up from the action row must return focus to the URL field instead of wrapping.
+        press(KeyEvent.KEYCODE_DPAD_UP)
+        composeRule.onNode(hasSetTextAction()).assertIsFocused()
+    }
+
     private companion object {
         const val SHOW_TITLE = "Existing Show"
         const val EPISODE_ID = "gates-episode"
