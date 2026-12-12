@@ -176,6 +176,15 @@ fun AddUrlScreen(
             modifier = Modifier.testTag("addurl-action"),
             focusRequester = actionFocus,
             autoFocus = false,
+            wrapUp = false,
+            onVerticalMove = { index, down ->
+                if (!down && index == 0) {
+                    urlFocus.requestFocus()
+                    true
+                } else {
+                    false
+                }
+            },
         ) { _, focused ->
             FocusableRow(focused = focused, onClick = confirm) {
                 Text(
