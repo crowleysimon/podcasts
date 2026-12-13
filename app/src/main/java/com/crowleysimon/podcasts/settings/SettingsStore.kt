@@ -17,12 +17,14 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 
 @Singleton
 class SettingsStore(
@@ -134,7 +136,9 @@ class SettingsStore(
     }
 
     private suspend fun edit(block: (MutablePreferences) -> Unit) {
-        dataStore.edit(block)
+        withContext(Dispatchers.IO) {
+            dataStore.edit(block)
+        }
     }
 
     companion object {

@@ -194,7 +194,7 @@ class DownloadsViewModelTest {
     }
 
     @Test
-    fun `storage summary reflects the cap`() = runTest {
+    fun `storage summary reflects the cap`() = runBlocking {
         seedEpisode("e1")
         val file = File(context.filesDir, "downloads/pod/e1.mp3").apply {
             parentFile?.mkdirs()
@@ -210,7 +210,7 @@ class DownloadsViewModelTest {
     }
 
     @Test
-    fun `delete all removes every downloaded file`() = runTest {
+    fun `delete all removes every downloaded file`() = runBlocking {
         seedEpisode("e1")
         seedEpisode("e2")
         val one = File(context.filesDir, "downloads/pod/e1.mp3").apply {
@@ -237,20 +237,21 @@ class DownloadsViewModelTest {
     }
 
     @Test
-    fun `auto cleanup toggle persists`() = runTest {
+    fun `auto cleanup toggle persists`() = runBlocking {
+        assertTrue(settings.autoCleanupPlayed.first())
         val vm = viewModel()
 
         vm.toggleAutoCleanup(false)
 
         withContext(Dispatchers.IO) {
-            withTimeout(45_000) {
+            withTimeout(15_000) {
                 assertEquals(false, settings.autoCleanupPlayed.first { !it })
             }
         }
     }
 
     @Test
-    fun `opening the screen enforces the storage cap`() = runTest {
+    fun `opening the screen enforces the storage cap`() = runBlocking {
         seedEpisode("played")
         seedEpisode("unplayed")
         val playedFile = File(context.filesDir, "downloads/pod/played.mp3").apply {
