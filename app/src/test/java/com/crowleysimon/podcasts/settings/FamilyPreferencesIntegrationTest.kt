@@ -29,7 +29,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
@@ -87,7 +86,7 @@ class FamilyPreferencesIntegrationTest {
     }
 
     @Test
-    fun `reflects family provider live updates and gives local overrides precedence until cleared`() = runTest {
+    fun `reflects family provider live updates and gives local overrides precedence until cleared`() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         Robolectric.buildContentProvider(FakeFamilyPrefsProvider::class.java)
             .create(FamilyPreferencesContract.AUTHORITY)
