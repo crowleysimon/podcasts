@@ -126,6 +126,7 @@ fun DownloadsMoreScreen(
             onConfirm = {
                 confirmDeleteAll = false
                 downloadsViewModel.deleteAll()
+                onClose()
             },
             onDismiss = { confirmDeleteAll = false },
         )

@@ -143,10 +143,8 @@ class DownloadStorageLifecycleFlowTest {
         assertFalse("the unplayed file should be gone, was $unplayed", unplayed.exists())
         assertFalse("the downloads folder itself should be empty", downloadsRoot().listFiles().orEmpty().any())
 
-        // The user is told it happened, which is the only feedback this screen gives -- and
-        // it is given on the Downloads screen, so the options screen has to be left before
-        // there is anything to read.
-        press(KeyEvent.KEYCODE_BACK)
+        // Confirming "Delete all" returns straight to Downloads where the feedback and
+        // updated storage summary are shown.
         composeRule.waitUntilExactlyOneExists(hasText("All downloads deleted"), timeoutMillis = 5_000)
         // The summary is derived from the same Room query, so it can only read zero if the
         // rows really are gone.

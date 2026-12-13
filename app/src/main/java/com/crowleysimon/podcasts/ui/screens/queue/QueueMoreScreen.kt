@@ -102,6 +102,7 @@ fun QueueMoreScreen(
             onConfirm = {
                 confirmClear = false
                 viewModel.clear()
+                onClose()
             },
             onDismiss = { confirmClear = false },
         )
@@ -116,6 +117,7 @@ fun QueueMoreScreen(
             onConfirm = {
                 confirmMarkAllPlayedAndClear = false
                 viewModel.markAllPlayedAndClear()
+                onClose()
             },
             onDismiss = { confirmMarkAllPlayedAndClear = false },
         )
