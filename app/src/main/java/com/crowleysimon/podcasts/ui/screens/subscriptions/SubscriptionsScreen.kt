@@ -47,10 +47,13 @@ fun SubscriptionsScreen(
     SideEffect {
         controller.setKeyOverride(overrideOwner) { key ->
             if (key == HardwareKey.Star) {
-                shows.getOrNull(selected)?.let {
-                    navigator.push(Screen.ShowMore(it.podcast.id))
-                    true
-                } ?: false
+                val show = shows.getOrNull(selected)
+                if (show != null) {
+                    navigator.push(Screen.ShowMore(show.podcast.id))
+                } else {
+                    navigator.push(Screen.More)
+                }
+                true
             } else {
                 false
             }

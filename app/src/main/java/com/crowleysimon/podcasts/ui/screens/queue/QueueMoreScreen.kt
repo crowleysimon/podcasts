@@ -38,12 +38,14 @@ fun QueueMoreScreen(
     val entries by viewModel.entries.collectAsStateWithLifecycle()
     var selected by rememberSaveable { mutableIntStateOf(0) }
     var confirmClear by remember { mutableStateOf(false) }
+    var confirmMarkAllPlayedAndClear by remember { mutableStateOf(false) }
+    val dialogOpen = confirmClear || confirmMarkAllPlayedAndClear
     val entry = entries.firstOrNull { it.episodeId == episodeId }
 
     val actions = if (entry == null) {
         listOf(
             QueueAction("clear", stringResource(R.string.queue_clear), { confirmClear = true }),
-            QueueAction("played", stringResource(R.string.queue_mark_all_played_and_clear), { viewModel.markAllPlayedAndClear() }),
+            QueueAction("played", stringResource(R.string.queue_mark_all_played_and_clear), { confirmMarkAllPlayedAndClear = true }),
         )
     } else {
         listOf(
@@ -71,7 +73,7 @@ fun QueueMoreScreen(
         ) { entry, focused ->
             val (index, item) = entry
             FocusableRow(
-                focused = focused,
+                focused = focused && !dialogOpen,
                 onClick = item.action,
                 shortcutNumber = shortcutNumberFor(index),
                 hideShortcutSemantics = true,
@@ -79,7 +81,7 @@ fun QueueMoreScreen(
                 Text(
                     text = item.label,
                     style = MaterialTheme.typography.bodyLarge,
-                    color = if (item.key == "remove" || item.key == "clear") {
+                    color = if (item.key == "remove" || item.key == "clear" || item.key == "played") {
                         MaterialTheme.colorScheme.error
                     } else {
                         MaterialTheme.colorScheme.onSurface
@@ -102,6 +104,20 @@ fun QueueMoreScreen(
                 viewModel.clear()
             },
             onDismiss = { confirmClear = false },
+        )
+    }
+
+    if (confirmMarkAllPlayedAndClear) {
+        ConfirmDialog(
+            title = stringResource(R.string.queue_mark_all_played_and_clear),
+            message = stringResource(R.string.queue_mark_all_played_and_clear_message),
+            confirmLabel = stringResource(R.string.queue_mark_all_played_and_clear_confirm),
+            cancelLabel = stringResource(R.string.common_cancel),
+            onConfirm = {
+                confirmMarkAllPlayedAndClear = false
+                viewModel.markAllPlayedAndClear()
+            },
+            onDismiss = { confirmMarkAllPlayedAndClear = false },
         )
     }
 }

@@ -352,6 +352,12 @@ class QueueActionsFlowTest {
         composeRule.onNodeWithText("2 Mark all played and clear").assertIsDisplayed()
 
         press(KeyEvent.KEYCODE_2)
+        check(
+            playbackRule.pumpUntil(timeoutMs = 5_000) {
+                anyNodeWith("Mark every queued episode played and clear the queue?")
+            },
+        ) { "the mark-all-played-and-clear confirmation dialog never opened" }
+        composeRule.onNodeWithText("Mark & clear").performClick()
         check(playbackRule.pumpUntil(timeoutMs = 10_000) { order().isEmpty() }) {
             "the whole-queue clear did not empty the queue"
         }
