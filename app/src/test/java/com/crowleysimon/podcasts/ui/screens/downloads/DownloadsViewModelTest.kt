@@ -47,7 +47,7 @@ class DownloadsViewModelTest {
     @get:Rule
     val mainDispatcherRule = MainDispatcherRule()
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private lateinit var scope: CoroutineScope
     private val viewModels = mutableListOf<DownloadsViewModel>()
     private lateinit var database: PodcastsDatabase
     private lateinit var podcasts: PodcastRepository
@@ -69,6 +69,7 @@ class DownloadsViewModelTest {
 
     @Before
     fun setUp() {
+        scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
         context = ApplicationProvider.getApplicationContext()
         database = Room.inMemoryDatabaseBuilder(context, PodcastsDatabase::class.java)
             .allowMainThreadQueries()
