@@ -518,11 +518,13 @@ class PlaybackServiceBehaviourTest {
         composeRule.waitForIdle()
 
         // A recreate rebuilds the whole Compose tree from a fresh Activity while
-        // the service lives on in the real process. If playback were tied to the
-        // Activity the connection would be released and this would stop.
+        // the service lives on in the real process. The back stack survives
+        // recreation so the user stays on the episode screen, and if playback
+        // were tied to the Activity the connection would be released and this
+        // would stop.
         check(
-            playbackRule.pumpUntil(timeoutMs = 10_000) { anyNodeWith("Podcasts") },
-        ) { "the home screen never came back after the recreate" }
+            playbackRule.pumpUntil(timeoutMs = 10_000) { anyNodeWith("1 Pause") },
+        ) { "the episode screen was not restored after the recreate" }
         check(playbackRule.pumpUntil(timeoutMs = 10_000) { isPlaying(EPISODE_ID) }) {
             "playback stopped across the configuration change, " +
                 "state is ${connection.state.value}"
@@ -531,9 +533,14 @@ class PlaybackServiceBehaviourTest {
             "the position went backwards across the recreate, $before -> ${positionMs()}"
         }
 
-        // The recreated tree still shows what is playing. Asserted through the
-        // tag, not the title: the title is on both the mini-player and the home
-        // row, so a text match would be ambiguous by construction.
+        // Navigating back from the restored episode screen returns to the home
+        // list, which still shows what is playing. Asserted through the tag,
+        // not the title: the title is on both the mini-player and the home row,
+        // so a text match would be ambiguous by construction.
+        press(KeyEvent.KEYCODE_BACK)
+        check(
+            playbackRule.pumpUntil(timeoutMs = 10_000) { anyNodeWith("Podcasts") },
+        ) { "Back did not return to the home screen after the recreate" }
         composeRule.onNodeWithTag("mini-player-row").assertIsDisplayed()
     }
 

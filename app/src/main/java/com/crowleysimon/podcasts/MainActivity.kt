@@ -48,6 +48,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        navigator.restoreState(savedInstanceState)
         if (savedInstanceState == null) {
             handleIncomingIntent(intent)
         }
@@ -120,6 +121,11 @@ class MainActivity : ComponentActivity() {
             }
         }
         return super.onKeyDown(keyCode, event)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        navigator.saveState(outState)
     }
 
     override fun onNewIntent(intent: Intent) {
