@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -115,22 +116,24 @@ class OpmlViewModelTest {
     ).also { viewModels += it }
 
     @Test
-    fun `retrying a failed import row subscribes it and clears the row`() = runTest {
+    fun `retrying a failed import row subscribes it and clears the row`() = runBlocking {
         val file = File(context.cacheDir, "import.opml").apply { writeText(opml) }
         val vm = viewModel()
 
         vm.import(context.contentResolver, Uri.fromFile(file))
-        val failed = vm.failedFeeds.first { it.isNotEmpty() }.single()
+        val failed = withTimeout(10_000) { vm.failedFeeds.first { it.isNotEmpty() }.single() }
         assertEquals("Insecure", failed.title)
 
         vm.retry(failed)
 
-        assertTrue(vm.failedFeeds.first { it.isEmpty() }.isEmpty())
+        withTimeout(10_000) {
+            assertTrue(vm.failedFeeds.first { it.isEmpty() }.isEmpty())
+            assertEquals("Added Insecure", vm.status.first { it == "Added Insecure" })
+        }
         assertEquals(
             "https://insecure.example/feed",
             podcasts.getPodcastByUrl("https://insecure.example/feed")!!.feedUrl,
         )
-        assertEquals("Added Insecure", vm.status.first { it == "Added Insecure" })
     }
 
     @Test
