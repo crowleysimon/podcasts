@@ -26,6 +26,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.first
@@ -135,9 +136,18 @@ class FamilyPreferencesIntegrationTest {
             context.contentResolver.notifyChange(FamilyPreferencesContract.CONTENT_URI, null)
             shadowOf(Looper.getMainLooper()).idle()
             withContext(Dispatchers.IO) {
-                withTimeout(45_000) {
-                    assertEquals(ThemeMode.LIGHT, store.themeMode.first { it == ThemeMode.LIGHT })
-                    assertEquals(HintBarStyle.OFF, store.hintBarStyle.first { it == HintBarStyle.OFF })
+                try {
+                    withTimeout(20_000) {
+                        assertEquals(ThemeMode.LIGHT, store.themeMode.first { it == ThemeMode.LIGHT })
+                        assertEquals(HintBarStyle.OFF, store.hintBarStyle.first { it == HintBarStyle.OFF })
+                    }
+                } catch (e: TimeoutCancellationException) {
+                    throw AssertionError(
+                        "Timed out at [live-update]: read=${FamilyPreferencesClient.read(context)}, " +
+                            "theme=${store.themeMode.first()}, hint=${store.hintBarStyle.first()}, " +
+                            "avail=${store.isFamilyPreferencesAvailable.first()}",
+                        e,
+                    )
                 }
             }
 
@@ -150,8 +160,17 @@ class FamilyPreferencesIntegrationTest {
             assertEquals(HintBarStyle.DEFAULT, store.hintBarStyleOverride.first())
             assertTrue(store.hasAppearanceOverride.first())
             withContext(Dispatchers.IO) {
-                withTimeout(45_000) {
-                    assertTrue(viewModel.canFollowFamily.first { it })
+                try {
+                    withTimeout(20_000) {
+                        assertTrue(viewModel.canFollowFamily.first { it })
+                    }
+                } catch (e: TimeoutCancellationException) {
+                    throw AssertionError(
+                        "Timed out at [canFollowFamily-true]: canFollow=${viewModel.canFollowFamily.value}, " +
+                            "avail=${store.isFamilyPreferencesAvailable.first()}, " +
+                            "hasOverride=${store.hasAppearanceOverride.first()}",
+                        e,
+                    )
                 }
             }
 
@@ -159,10 +178,19 @@ class FamilyPreferencesIntegrationTest {
             viewModel.clearAppearanceOverrides()
             shadowOf(Looper.getMainLooper()).idle()
             withContext(Dispatchers.IO) {
-                withTimeout(45_000) {
-                    assertEquals(ThemeMode.LIGHT, store.themeMode.first { it == ThemeMode.LIGHT })
-                    assertEquals(HintBarStyle.OFF, store.hintBarStyle.first { it == HintBarStyle.OFF })
-                    assertFalse(viewModel.canFollowFamily.first { !it })
+                try {
+                    withTimeout(20_000) {
+                        assertEquals(ThemeMode.LIGHT, store.themeMode.first { it == ThemeMode.LIGHT })
+                        assertEquals(HintBarStyle.OFF, store.hintBarStyle.first { it == HintBarStyle.OFF })
+                        assertFalse(viewModel.canFollowFamily.first { !it })
+                    }
+                } catch (e: TimeoutCancellationException) {
+                    throw AssertionError(
+                        "Timed out at [clear-overrides]: theme=${store.themeMode.first()}, " +
+                            "hint=${store.hintBarStyle.first()}, canFollow=${viewModel.canFollowFamily.value}, " +
+                            "override=${store.themeModeOverride.first()}/${store.hintBarStyleOverride.first()}",
+                        e,
+                    )
                 }
             }
             assertNull(store.themeModeOverride.first())
