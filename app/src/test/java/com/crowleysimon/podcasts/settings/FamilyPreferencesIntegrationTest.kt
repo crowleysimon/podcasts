@@ -16,7 +16,6 @@ import com.crowleysimon.family.ui.prefs.FamilyPreferencesContract
 import com.crowleysimon.podcasts.data.DownloadRepository
 import com.crowleysimon.podcasts.data.PodcastsDatabase
 import com.crowleysimon.podcasts.notifications.NotificationPermission
-import com.crowleysimon.podcasts.testing.MainDispatcherRule
 import com.crowleysimon.podcasts.ui.screens.settings.SettingsViewModel
 import com.crowleysimon.podcasts.work.RefreshScheduler
 import java.time.Clock
@@ -25,27 +24,41 @@ import java.time.ZoneId
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Rule
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 class FamilyPreferencesIntegrationTest {
-    @get:Rule
-    val mainDispatcherRule = MainDispatcherRule()
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(Dispatchers.Unconfined)
+    }
+
+    @After
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
 
     private class NoOpScheduler : RefreshScheduler {
         override fun schedulePeriodic() = Unit
@@ -59,7 +72,8 @@ class FamilyPreferencesIntegrationTest {
     private fun newStore(context: Context, scope: CoroutineScope): SettingsStore =
         SettingsStore(
             dataStore = createSettingsDataStore(context, scope, "family-prefs-${UUID.randomUUID()}"),
-            familyPreferences = FamilyPreferencesClient.observe(context),
+            familyPreferences = FamilyPreferencesClient.observe(context)
+                .shareIn(scope, SharingStarted.Eagerly, replay = 1),
         )
 
     @Test
