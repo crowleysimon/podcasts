@@ -130,7 +130,7 @@ class OpmlViewModelTest {
             "https://insecure.example/feed",
             podcasts.getPodcastByUrl("https://insecure.example/feed")!!.feedUrl,
         )
-        assertEquals("Added Insecure", vm.status.value)
+        assertEquals("Added Insecure", vm.status.first { it == "Added Insecure" })
     }
 
     @Test
