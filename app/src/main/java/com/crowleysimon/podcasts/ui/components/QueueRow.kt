@@ -71,6 +71,7 @@ fun QueueRow(item: QueueListItem, focused: Boolean, onClick: () -> Unit) {
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = item.podcastTitle,

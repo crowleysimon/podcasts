@@ -12,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.crowleysimon.podcasts.R
 import com.crowleysimon.podcasts.data.PodcastWithCounts
@@ -32,6 +33,7 @@ fun PodcastRow(item: PodcastWithCounts, focused: Boolean, onClick: () -> Unit) {
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 item.podcast.author?.let { author ->
                     Text(
@@ -39,6 +41,7 @@ fun PodcastRow(item: PodcastWithCounts, focused: Boolean, onClick: () -> Unit) {
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
                 if (item.podcast.autoDownload || !item.podcast.notifyNewEpisodes) {
@@ -52,6 +55,7 @@ fun PodcastRow(item: PodcastWithCounts, focused: Boolean, onClick: () -> Unit) {
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.secondary,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
                 item.podcast.errorMessage?.let { message ->
@@ -60,6 +64,7 @@ fun PodcastRow(item: PodcastWithCounts, focused: Boolean, onClick: () -> Unit) {
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error,
                         maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
