@@ -90,7 +90,7 @@ class DownloadsViewModel @Inject constructor(
     fun retryAll() {
         viewModelScope.launch {
             val failed = items.value.filterIsInstance<DownloadItem.Failed>()
-            failed.forEach { enqueuer.enqueue(it.item.episode.id, expedited = false) }
+            failed.forEach { enqueuer.enqueue(it.item.episode.id, expedited = true) }
             _status.value = "Retrying ${failed.size} downloads"
         }
     }

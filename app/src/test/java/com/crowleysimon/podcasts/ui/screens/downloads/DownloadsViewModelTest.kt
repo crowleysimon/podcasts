@@ -60,8 +60,10 @@ class DownloadsViewModelTest {
 
     private class FakeScheduler : DownloadScheduler {
         val enqueued = mutableListOf<String>()
+        val expeditedFlags = mutableListOf<Boolean>()
         override fun enqueue(episodeId: String, expedited: Boolean) {
             enqueued += episodeId
+            expeditedFlags += expedited
         }
 
         override fun cancel(episodeId: String) = Unit
@@ -177,6 +179,19 @@ class DownloadsViewModelTest {
         vm.retryAll()
 
         assertEquals(setOf("e1", "e2"), scheduler.enqueued.toSet())
+    }
+
+    @Test
+    fun retryAllEnqueuesFailuresAsExpedited() = runTest {
+        seedEpisode("e1")
+        downloads.markFailed("e1", "HTTP 500")
+        val scheduler = FakeScheduler()
+        val vm = viewModel(scheduler)
+
+        vm.retryAll()
+
+        assertEquals(listOf("e1"), scheduler.enqueued)
+        assertEquals(listOf(true), scheduler.expeditedFlags)
     }
 
     @Test
