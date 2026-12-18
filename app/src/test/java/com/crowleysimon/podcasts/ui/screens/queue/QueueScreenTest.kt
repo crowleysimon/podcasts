@@ -1,11 +1,17 @@
 package com.crowleysimon.podcasts.ui.screens.queue
 
 import android.content.Context
+import android.os.Bundle
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
 import androidx.lifecycle.viewModelScope
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -18,6 +24,7 @@ import com.crowleysimon.podcasts.data.PodcastsDatabase
 import com.crowleysimon.podcasts.data.QueueRepository
 import com.crowleysimon.podcasts.playback.PlaybackConnection
 import com.crowleysimon.podcasts.playback.PlaybackCoordinator
+import com.crowleysimon.podcasts.playback.PlaybackService
 import com.crowleysimon.podcasts.playback.PlayerState
 import com.crowleysimon.podcasts.settings.SettingsStore
 import com.crowleysimon.podcasts.testing.drainMainLooperUntil
@@ -75,6 +82,12 @@ class QueueScreenTest {
         override val state: StateFlow<PlayerState> = MutableStateFlow(
             PlayerState(currentEpisodeId = episodeId, positionMs = positionMs, durationMs = 600_000),
         )
+        val commands = mutableListOf<Pair<String, Bundle>>()
+
+        override suspend fun sendCustomCommand(action: String, args: Bundle): Boolean {
+            commands += action to args
+            return true
+        }
     }
 
     private val viewModels = mutableListOf<QueueViewModel>()
@@ -148,7 +161,7 @@ class QueueScreenTest {
         }
     }
 
-    private fun showScreen(playing: String? = null, positionMs: Long = 0) {
+    private fun showScreen(playing: String? = null, positionMs: Long = 0): FixedConnection {
         val connection = FixedConnection(context, scope, playing, positionMs)
         val viewModel = QueueViewModel(
             queue = queue,
@@ -160,6 +173,7 @@ class QueueScreenTest {
             QueueScreen(navigator = navigator, controller = controller, viewModel = viewModel)
         }
         composeRule.onNodeWithText(str(R.string.title_queue)).assertIsDisplayed()
+        return connection
     }
 
     private fun str(id: Int, vararg args: Any): String =
@@ -267,5 +281,29 @@ class QueueScreenTest {
 
         composeRule.onNodeWithText(str(R.string.hint_player)).assertIsDisplayed()
         composeRule.onNodeWithText(str(R.string.hint_more)).assertIsDisplayed()
+    }
+
+    @Test
+    fun okHintConfirmsFocusedRow() {
+        seedEpisodes("e1", "e2")
+        val connection = showScreen(playing = "e1")
+        composeRule.waitUntilExactlyOneExists(
+            hasText(str(R.string.queue_now_playing_row, "Episode e1")),
+            timeoutMillis = 5_000,
+        )
+
+        composeRule.onNodeWithTag("hint-OK").performClick()
+        assertEquals(Screen.NowPlaying, navigator.current)
+
+        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
+        composeRule.onNodeWithTag("hint-OK").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) { connection.commands.isNotEmpty() }
+        val (action, args) = connection.commands.single()
+        assertEquals(PlaybackService.ACTION_PLAY_EPISODE, action)
+        assertEquals("e2", args.getString(PlaybackService.KEY_PLAY_EPISODE_ID))
+
+        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
+        composeRule.onNodeWithTag("hint-OK").performClick()
+        composeRule.onNodeWithText(str(R.string.queue_clear_message)).assertIsDisplayed()
     }
 }

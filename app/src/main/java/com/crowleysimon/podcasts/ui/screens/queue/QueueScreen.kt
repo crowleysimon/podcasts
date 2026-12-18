@@ -87,6 +87,14 @@ fun QueueScreen(
         onDispose { controller.clearKeyOverride(overrideOwner) }
     }
 
+    fun confirmItem(item: QueueScreenItem) {
+        when (item) {
+            QueueScreenItem.Current -> navigator.push(Screen.NowPlaying)
+            is QueueScreenItem.UpNext -> viewModel.jumpTo(item.item.episodeId)
+            QueueScreenItem.Clear -> confirmClear = true
+        }
+    }
+
     Column(modifier = Modifier.fillMaxSize()) {
         ScreenHeader(
             title = stringResource(R.string.title_queue),
@@ -109,13 +117,7 @@ fun QueueScreen(
                 },
                 selectedIndex = selectedIndex,
                 onSelectedIndexChange = { selectedIndex = it },
-                onConfirm = { item ->
-                    when (item) {
-                        QueueScreenItem.Current -> navigator.push(Screen.NowPlaying)
-                        is QueueScreenItem.UpNext -> viewModel.jumpTo(item.item.episodeId)
-                        QueueScreenItem.Clear -> confirmClear = true
-                    }
-                },
+                onConfirm = ::confirmItem,
                 modifier = Modifier.weight(1f),
                 focusRequester = listFocus,
             ) { item, focused ->
@@ -151,7 +153,13 @@ fun QueueScreen(
         HintBar(
             hints = buildList {
                 if (items.isNotEmpty()) {
-                    add(Hint("OK", stringResource(R.string.hint_choose)))
+                    add(
+                        Hint(
+                            "OK",
+                            stringResource(R.string.hint_choose),
+                            { items.getOrNull(selectedIndex)?.let(::confirmItem) },
+                        ),
+                    )
                 }
                 add(Hint("#", stringResource(R.string.hint_player), { controller.handleKey(HardwareKey.Pound) }))
                 add(Hint("*", stringResource(R.string.hint_more), { controller.handleKey(HardwareKey.Star) }))
