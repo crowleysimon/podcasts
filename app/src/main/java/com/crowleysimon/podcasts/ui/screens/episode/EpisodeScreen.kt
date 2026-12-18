@@ -284,9 +284,10 @@ fun EpisodeScreen(
                 }
             },
         ) { item, focused ->
+            // The dialog owns focus while it is open, so the row behind it must not.
             when (item) {
                 is EpisodeDetailItem.Action -> FocusableRow(
-                    focused = focused,
+                    focused = focused && !confirmDeleteDownload,
                     onClick = { runAction(item.id) },
                     shortcutNumber = shortcutNumberFor(item.index),
                     hideShortcutSemantics = true,
@@ -300,7 +301,7 @@ fun EpisodeScreen(
                 }
 
                 is EpisodeDetailItem.Chapter -> FocusableRow(
-                    focused = focused,
+                    focused = focused && !confirmDeleteDownload,
                     onClick = {
                         viewModel.seekToChapter(item.startMs)
                         navigator.push(Screen.NowPlaying)
@@ -313,7 +314,10 @@ fun EpisodeScreen(
                     )
                 }
 
-                is EpisodeDetailItem.Notes -> NotesBlock(block = item.block, focused = focused)
+                is EpisodeDetailItem.Notes -> NotesBlock(
+                    block = item.block,
+                    focused = focused && !confirmDeleteDownload,
+                )
 
                 EpisodeDetailItem.NotesHeader -> SectionHeader(title = stringResource(R.string.episode_show_notes))
             }

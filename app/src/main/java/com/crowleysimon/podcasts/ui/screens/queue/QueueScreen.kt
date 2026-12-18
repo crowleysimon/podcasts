@@ -121,24 +121,25 @@ fun QueueScreen(
                 modifier = Modifier.weight(1f),
                 focusRequester = listFocus,
             ) { item, focused ->
+                // The dialog owns focus while it is open, so the row behind it must not.
                 when (item) {
                     QueueScreenItem.Current -> current?.let { item ->
                         QueueNowPlayingRow(
                             item = item,
                             positionMs = playerState.positionMs,
-                            focused = focused,
+                            focused = focused && !confirmClear,
                             onClick = { navigator.push(Screen.NowPlaying) },
                         )
                     }
 
                     is QueueScreenItem.UpNext -> QueueRow(
                         item = item.item,
-                        focused = focused,
+                        focused = focused && !confirmClear,
                         onClick = { viewModel.jumpTo(item.item.episodeId) },
                     )
 
                     QueueScreenItem.Clear -> FocusableRow(
-                        focused = focused,
+                        focused = focused && !confirmClear,
                         onClick = { confirmClear = true },
                     ) {
                         Text(

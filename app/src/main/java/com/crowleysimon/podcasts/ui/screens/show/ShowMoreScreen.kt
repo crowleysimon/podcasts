@@ -106,8 +106,9 @@ fun ShowMoreScreen(
             numberedItems = indexed.size.coerceAtMost(9),
         ) { entry, focused ->
             val (index, item) = entry
+            // The dialog owns focus while it is open, so the row behind it must not.
             FocusableRow(
-                focused = focused,
+                focused = focused && !confirmMarkAllPlayed && !confirmUnsubscribe,
                 onClick = item.action,
                 shortcutNumber = shortcutNumberFor(index),
                 hideShortcutSemantics = true,
