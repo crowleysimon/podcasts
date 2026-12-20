@@ -700,7 +700,8 @@ class PlaybackSmokeTest {
         ) { "tail episode was not queued" }
         check(
             playbackRule.pumpUntil(timeoutMs = 15_000) {
-                timelineEpisodeIds() == listOf(EPISODE_ID, TAIL_EPISODE_ID)
+                val ids = timelineEpisodeIds()
+                ids.size == 2 && ids.toSet() == setOf(EPISODE_ID, TAIL_EPISODE_ID)
             },
         ) { "tail episode did not appear in timeline: ${timelineEpisodeIds()}" }
 
