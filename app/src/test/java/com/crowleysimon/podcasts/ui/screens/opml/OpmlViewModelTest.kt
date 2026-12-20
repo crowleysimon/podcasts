@@ -121,7 +121,10 @@ class OpmlViewModelTest {
         val vm = viewModel()
 
         vm.import(context.contentResolver, Uri.fromFile(file))
-        val failed = withTimeout(10_000) { vm.failedFeeds.first { it.isNotEmpty() }.single() }
+        val failed = withTimeout(10_000) {
+            vm.status.first { it?.contains("failed") == true }
+            vm.failedFeeds.first { it.isNotEmpty() }.single()
+        }
         assertEquals("Insecure", failed.title)
 
         vm.retry(failed)
@@ -142,6 +145,7 @@ class OpmlViewModelTest {
         val vm = viewModel()
 
         vm.import(context.contentResolver, Uri.fromFile(file))
+        vm.status.first { it?.contains("failed") == true }
         val failed = vm.failedFeeds.first { it.isNotEmpty() }
 
         assertEquals(1, failed.size)
@@ -157,6 +161,7 @@ class OpmlViewModelTest {
         val file = File(context.cacheDir, "refresh.opml").apply { writeText(opml) }
         val vm = viewModel()
         vm.import(context.contentResolver, Uri.fromFile(file))
+        vm.status.first { it?.contains("failed") == true }
         val failed = vm.failedFeeds.first { it.isNotEmpty() }.single()
         val before = scheduler.refreshNowCalls
 
