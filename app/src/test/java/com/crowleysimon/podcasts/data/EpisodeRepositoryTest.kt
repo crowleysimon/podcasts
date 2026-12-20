@@ -111,6 +111,56 @@ class EpisodeRepositoryTest {
     }
 
     @Test
+    fun `new releases cap each show at ten while keeping more than ten overall`() = runTest {
+        val showA = podcasts.addPodcast("Show A", "https://a.example/feed", null, null, null, null)
+        val showB = podcasts.addPodcast("Show B", "https://b.example/feed", null, null, null, null)
+        for (i in 1..12) {
+            seedEpisode(showA, "a$i", "A $i", i.toLong())
+        }
+        for (i in 1..5) {
+            seedEpisode(showB, "b$i", "B $i", 19L + i)
+        }
+
+        val releases = episodes.observeNewReleases().first()
+
+        assertEquals(
+            listOf(
+                "b5", "b4", "b3", "b2", "b1",
+                "a12", "a11", "a10", "a9", "a8", "a7", "a6", "a5", "a4", "a3",
+            ),
+            releases.map { it.episode.id },
+        )
+    }
+
+    @Test
+    fun `new releases respect the overall limit`() = runTest {
+        val showA = podcasts.addPodcast("Show A", "https://a.example/feed", null, null, null, null)
+        val showB = podcasts.addPodcast("Show B", "https://b.example/feed", null, null, null, null)
+        seedEpisode(showA, "a1", "A 1", 1_000)
+        seedEpisode(showA, "a2", "A 2", 2_000)
+        seedEpisode(showB, "b1", "B 1", 3_000)
+        seedEpisode(showB, "b2", "B 2", 4_000)
+
+        val releases = episodes.observeNewReleases(limit = 3, perPodcastLimit = 10).first()
+
+        assertEquals(listOf("b2", "b1", "a2"), releases.map { it.episode.id })
+    }
+
+    @Test
+    fun `new releases exclude played episodes and deleted shows`() = runTest {
+        val active = podcasts.addPodcast("Active", "https://active.example/feed", null, null, null, null)
+        val deleted = podcasts.addPodcast("Deleted", "https://deleted.example/feed", null, null, null, null)
+        seedEpisode(active, "unplayed", "Unplayed", 1_000)
+        seedEpisode(active, "played", "Played", 2_000, played = true)
+        seedEpisode(deleted, "deleted-show", "Deleted show episode", 3_000)
+        podcasts.deletePodcast(deleted)
+
+        val releases = episodes.observeNewReleases().first()
+
+        assertEquals(listOf("unplayed"), releases.map { it.episode.id })
+    }
+
+    @Test
     fun `continue listening requires progress away from both ends`() = runTest {
         val podcastId = podcasts.addPodcast("Example", "https://example.com/feed", null, null, null, null)
         seedEpisode(podcastId, "started", "Started", 1_000, positionMs = 120_000, durationSeconds = 1_800, lastPlayedAt = 5_000)

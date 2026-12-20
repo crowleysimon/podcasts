@@ -222,6 +222,60 @@ class HomeViewModelTest {
     }
 
     @Test
+    fun `new releases shows more than ten episodes and caps each show at ten`() = runTest {
+        val showA = podcasts.addPodcast("Show A", "https://a.example/feed", null, null, null, null)
+        val showB = podcasts.addPodcast("Show B", "https://b.example/feed", null, null, null, null)
+        for (i in 1..12) {
+            seedEpisodeOn(showA, "a$i", 100L + i)
+        }
+        for (i in 1..5) {
+            seedEpisodeOn(showB, "b$i", 200L + i)
+        }
+
+        val content = viewModel().content.first()
+
+        assertEquals(15, content.newReleases.size)
+        assertEquals("b5", content.newReleases.first().episode.id)
+        assertFalse(content.newReleases.any { it.episode.id == "a1" || it.episode.id == "a2" })
+    }
+
+    private suspend fun seedEpisodeOn(podcastId: String, id: String, publishedAt: Long) {
+        database.podcastDao().upsertEpisodes(
+            listOf(
+                EpisodeEntity(
+                    id = id,
+                    podcastId = podcastId,
+                    guid = id,
+                    title = "Episode $id",
+                    descriptionHtml = null,
+                    link = null,
+                    audioUrl = "https://example.com/$id.mp3",
+                    audioLengthBytes = null,
+                    audioMimeType = null,
+                    durationSeconds = 1_800,
+                    publishedAt = publishedAt,
+                    imageUrl = null,
+                    seasonNumber = null,
+                    episodeNumber = null,
+                    chaptersUrl = null,
+                    played = false,
+                    playedAt = null,
+                    playbackPositionMs = 0,
+                    lastPlayedAt = null,
+                    speedOverride = null,
+                    downloadState = DownloadState.NONE.name,
+                    downloadPath = null,
+                    downloadedBytes = 0,
+                    downloadTotalBytes = null,
+                    downloadError = null,
+                    firstSeenAt = publishedAt,
+                    updatedAt = publishedAt,
+                ),
+            ),
+        )
+    }
+
+    @Test
     fun `completing an episode removes it from new releases`() = runTest {
         seedEpisode("e1", positionMs = 0)
         val vm = viewModel()

@@ -20,6 +20,11 @@ class EpisodeRepository @Inject constructor(
     fun observeLatestEpisodes(limit: Int = 10): Flow<List<EpisodeListItem>> =
         dao.observeLatestEpisodes(limit)
 
+    fun observeNewReleases(
+        limit: Int = NEW_RELEASES_LIMIT,
+        perPodcastLimit: Int = NEW_RELEASES_PER_SHOW_LIMIT,
+    ): Flow<List<EpisodeListItem>> = dao.observeNewReleases(limit, perPodcastLimit)
+
     fun observeContinueListening(limit: Int = 3): Flow<List<EpisodeListItem>> =
         dao.observeContinueListening(limit)
 
@@ -126,5 +131,10 @@ class EpisodeRepository @Inject constructor(
             ),
         )
         return RefreshApplied(newEpisodeIds = newIds)
+    }
+
+    companion object {
+        const val NEW_RELEASES_LIMIT: Int = 100
+        const val NEW_RELEASES_PER_SHOW_LIMIT: Int = 10
     }
 }

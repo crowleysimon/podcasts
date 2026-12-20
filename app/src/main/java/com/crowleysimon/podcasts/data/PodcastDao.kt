@@ -119,6 +119,37 @@ interface PodcastDao {
         LEFT JOIN queue_items q ON q.episodeId = e.id
         WHERE p.deletedAt IS NULL
           AND e.played = 0
+          AND e.id IN (
+              SELECT ranked.id FROM (
+                  SELECT e2.id AS id,
+                      ROW_NUMBER() OVER (
+                          PARTITION BY e2.podcastId
+                          ORDER BY COALESCE(e2.publishedAt, e2.firstSeenAt) DESC,
+                              e2.firstSeenAt DESC,
+                              e2.id DESC
+                      ) AS showRank
+                  FROM episodes e2
+                  JOIN podcasts p2 ON p2.id = e2.podcastId
+                  WHERE p2.deletedAt IS NULL
+                    AND e2.played = 0
+              ) ranked
+              WHERE ranked.showRank <= :perPodcastLimit
+          )
+        ORDER BY COALESCE(e.publishedAt, e.firstSeenAt) DESC, e.firstSeenAt DESC, e.id DESC
+        LIMIT :limit
+        """,
+    )
+    fun observeNewReleases(limit: Int, perPodcastLimit: Int): Flow<List<EpisodeListItem>>
+
+    @Query(
+        """
+        SELECT e.*, p.title AS podcastTitle, p.imageUrl AS podcastImageUrl,
+            (q.id IS NOT NULL) AS queued
+        FROM episodes e
+        JOIN podcasts p ON p.id = e.podcastId
+        LEFT JOIN queue_items q ON q.episodeId = e.id
+        WHERE p.deletedAt IS NULL
+          AND e.played = 0
           AND e.playbackPositionMs >= 30000
           AND (e.durationSeconds IS NULL OR e.playbackPositionMs < e.durationSeconds * 1000 - 30000)
         ORDER BY e.lastPlayedAt DESC

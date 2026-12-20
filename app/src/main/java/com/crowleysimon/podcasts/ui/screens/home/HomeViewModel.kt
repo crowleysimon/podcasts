@@ -73,7 +73,7 @@ class HomeViewModel @Inject constructor(
 
     val content: StateFlow<HomeContent> = combine(
         episodes.observeContinueListening(3),
-        episodes.observeLatestEpisodes(10),
+        episodes.observeNewReleases(),
         podcasts.observePodcasts(),
         connection.state,
         currentEpisode,
