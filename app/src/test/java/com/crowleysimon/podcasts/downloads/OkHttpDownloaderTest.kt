@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.crowleysimon.podcasts.data.DownloadState
 import com.crowleysimon.podcasts.data.EpisodeEntity
+import com.crowleysimon.podcasts.testing.RecordingLog
 import java.io.File
 import kotlinx.coroutines.test.runTest
 import mockwebserver3.MockResponse
@@ -28,13 +29,15 @@ class OkHttpDownloaderTest {
     private lateinit var server: MockWebServer
     private lateinit var downloader: OkHttpDownloader
     private lateinit var context: Context
+    private lateinit var log: RecordingLog
 
     @Before
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
         server = MockWebServer()
         server.start()
-        downloader = OkHttpDownloader(OkHttpClient(), context, clock)
+        log = RecordingLog()
+        downloader = OkHttpDownloader(OkHttpClient(), context, clock, log)
     }
 
     @After
@@ -140,6 +143,18 @@ class OkHttpDownloaderTest {
         val failure = result as DownloadResult.Failure
         assertTrue(failure.message.isNotBlank())
         assertTrue(partFiles().isEmpty())
+    }
+
+    @Test
+    fun `download failures are logged with the url and status`() = runTest {
+        val url = server.url("/missing.mp3").toString()
+        server.enqueue(MockResponse.Builder().code(404).build())
+
+        downloader.download(episode(url)) { _, _ -> }
+
+        val text = log.read()
+        assertTrue("url missing from:\n$text", text.contains(url))
+        assertTrue("status missing from:\n$text", text.contains("HTTP 404"))
     }
 
     @Test

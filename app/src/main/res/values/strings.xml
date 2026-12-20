@@ -102,6 +102,7 @@
     <string name="settings_skip_silence">Skip silence: %1$s</string>
     <string name="settings_volume_boost">Volume boost: %1$s</string>
     <string name="settings_clear_cache">Clear image cache: %1$s</string>
+    <string name="settings_export_logs">Export logs</string>
     <string name="settings_version">Podcasts v%1$s</string>
     <string name="settings_follow_family">Follow family</string>
     <string name="settings_download_paused">Auto-download paused: storage cap reached with only unplayed downloads</string>

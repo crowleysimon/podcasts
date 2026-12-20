@@ -10,6 +10,7 @@ import com.crowleysimon.podcasts.data.EpisodeRepository
 import com.crowleysimon.podcasts.data.ParsedChapter
 import com.crowleysimon.podcasts.data.PodcastRepository
 import com.crowleysimon.podcasts.data.PodcastsDatabase
+import com.crowleysimon.podcasts.diagnostics.DiagnosticLog
 import com.crowleysimon.podcasts.downloads.AutoDownloadEnqueuer
 import com.crowleysimon.podcasts.downloads.DownloadEnqueuer
 import com.crowleysimon.podcasts.downloads.DownloadScheduler
@@ -24,7 +25,9 @@ import com.crowleysimon.podcasts.network.FetchResult
 import com.crowleysimon.podcasts.network.NetworkStatus
 import com.crowleysimon.podcasts.notifications.EpisodeNotifier
 import com.crowleysimon.podcasts.settings.SettingsStore
+import com.crowleysimon.podcasts.testing.RecordingLog
 import com.crowleysimon.podcasts.testing.testSettingsStore
+import java.io.IOException
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneId
@@ -117,6 +120,7 @@ class RefreshRunnerTest {
         parser: FeedParser,
         notifier: EpisodeNotifier,
         network: NetworkStatus = FakeNetwork(),
+        log: DiagnosticLog = DiagnosticLog.NoOp,
     ): RefreshRunner {
         val chapterRefresher = ChapterRefresher(
             episodes = episodes,
@@ -139,6 +143,7 @@ class RefreshRunnerTest {
             autoDownload,
             network,
             clock,
+            log,
         )
     }
 
@@ -240,6 +245,33 @@ class RefreshRunnerTest {
         assertEquals(1, summary.newEpisodes)
         assertEquals(1, summary.failedPodcasts)
         assertEquals("error", podcasts.observePodcasts().first().first { it.title == "Broken" }.lastResult)
+    }
+
+    @Test
+    fun `refresh failures and parse exceptions are recorded with show context`() = runTest {
+        podcasts.addPodcast("Broken HTTP", "https://broken.example/feed", null, null, null, null)
+        podcasts.addPodcast("Broken Parse", "https://parse.example/feed", null, null, null, null)
+        val fetcher = FakeFetcher().apply {
+            set("https://broken.example/feed", FetchResult(503, null, null, null))
+            set("https://parse.example/feed", FetchResult(200, "<rss/>", null, null))
+        }
+        val parser = object : FeedParser {
+            override suspend fun parse(xml: String): ParsedPodcast =
+                throw IOException("malformed xml")
+        }
+        val log = RecordingLog()
+
+        val summary = runner(fetcher, parser, RecordingNotifier(), log = log).refreshAll()
+
+        assertEquals(2, summary.failedPodcasts)
+        val text = log.read()
+        assertTrue("HTTP failure missing from:\n$text", text.contains("Broken HTTP"))
+        assertTrue(text.contains("https://broken.example/feed"))
+        assertTrue(text.contains("HTTP 503"))
+        assertTrue("parse failure missing from:\n$text", text.contains("Broken Parse"))
+        assertTrue(text.contains("https://parse.example/feed"))
+        assertTrue(text.contains("malformed xml"))
+        assertTrue("stack trace missing from:\n$text", text.contains("IOException"))
     }
 
     @Test

@@ -2,10 +2,13 @@ package com.crowleysimon.podcasts
 
 import android.app.Application
 import android.content.pm.ApplicationInfo
+import android.os.Build
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
+import com.crowleysimon.podcasts.diagnostics.DiagnosticLog
+import com.crowleysimon.podcasts.diagnostics.installDiagnosticCrashHandler
 import com.crowleysimon.podcasts.playback.PlaybackConnection
 import dagger.hilt.android.HiltAndroidApp
 import io.sentry.android.core.SentryAndroid
@@ -21,6 +24,9 @@ class PodcastsApplication : Application(), Configuration.Provider {
 
     @Inject
     lateinit var playbackConnection: PlaybackConnection
+
+    @Inject
+    lateinit var log: DiagnosticLog
 
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder()
@@ -48,6 +54,16 @@ class PodcastsApplication : Application(), Configuration.Provider {
             }
         }
         super.onCreate()
+        installDiagnosticCrashHandler(log)
+        val versionName = runCatching {
+            packageManager.getPackageInfo(packageName, 0).versionName
+        }.getOrNull() ?: "?"
+        log.info(
+            "app",
+            "App started version=$versionName debuggable=$isDebuggable " +
+                "android=${Build.VERSION.RELEASE}/${Build.VERSION.SDK_INT} " +
+                "device=${Build.MANUFACTURER} ${Build.MODEL}",
+        )
         SingletonImageLoader.setSafe { imageLoader }
         playbackConnection.connect()
     }

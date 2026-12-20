@@ -9,6 +9,7 @@ import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultDataSource
@@ -31,6 +32,7 @@ import com.crowleysimon.podcasts.data.EpisodeRepository
 import com.crowleysimon.podcasts.data.ListeningStatsRepository
 import com.crowleysimon.podcasts.data.PodcastRepository
 import com.crowleysimon.podcasts.data.QueueRepository
+import com.crowleysimon.podcasts.diagnostics.DiagnosticLog
 import com.crowleysimon.podcasts.downloads.DownloadEnqueuer
 import com.crowleysimon.podcasts.downloads.StorageManager
 import com.crowleysimon.podcasts.network.NetworkStatus
@@ -110,6 +112,7 @@ class PlaybackService : MediaLibraryService() {
     @Inject lateinit var stats: ListeningStatsRepository
     @Inject lateinit var enqueuer: DownloadEnqueuer
     @Inject lateinit var network: NetworkStatus
+    @Inject lateinit var log: DiagnosticLog
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var player: ExoPlayer? = null
@@ -131,6 +134,7 @@ class PlaybackService : MediaLibraryService() {
     @SuppressLint("RestrictedApi") // see playbackLooperProvider
     override fun onCreate() {
         super.onCreate()
+        log.info("playback", "PlaybackService created")
         val exoPlayer = ExoPlayer.Builder(this)
             .setPlaybackLooperProvider(playbackLooperProvider)
             .setRenderersFactory(renderersFactory)
@@ -227,10 +231,16 @@ class PlaybackService : MediaLibraryService() {
 
                 ACTION_PLAY_EPISODE -> {
                     val episodeId = args.getString(KEY_PLAY_EPISODE_ID)
+                    val startPositionMs = args.getLong(KEY_START_POSITION_MS, -1L)
+                        .takeIf { it >= 0 }
                     if (episodeId != null) {
-                        val startPositionMs = args.getLong(KEY_START_POSITION_MS, -1L)
-                            .takeIf { it >= 0 }
+                        log.info(
+                            "playback",
+                            "PlaybackService command play episode=$episodeId position=${startPositionMs ?: "resume"}",
+                        )
                         startEpisode(episodeId, startPositionMs)
+                    } else {
+                        log.warn("playback", "PlaybackService command play received without an episode id")
                     }
                     Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
                 }
@@ -264,6 +274,7 @@ class PlaybackService : MediaLibraryService() {
                 serviceScope.launch {
                     val primaryId = PodcastLibrary.episodeIdFromItemId(primary.mediaId)
                     if (primaryId == null) {
+                        log.warn("playback", "PlaybackService rejected unplayable media item ${primary.mediaId}")
                         future.setException(
                             IllegalArgumentException("Unplayable media item ${primary.mediaId}"),
                         )
@@ -271,6 +282,7 @@ class PlaybackService : MediaLibraryService() {
                     }
                     val primaryQueued = queue.isQueued(primaryId)
                     if (!startEpisodeNow(primaryId)) {
+                        log.warn("playback", "PlaybackService could not start episode $primaryId")
                         future.setException(
                             IllegalArgumentException("Unplayable media item ${primary.mediaId}"),
                         )
@@ -305,6 +317,10 @@ class PlaybackService : MediaLibraryService() {
                         episodeId == null ||
                         !startEpisodeNow(episodeId, startPositionMs.takeIf { it >= 0 })
                     ) {
+                        log.warn(
+                            "playback",
+                            "PlaybackService found no playable episode in selection (startIndex=$startIndex)",
+                        )
                         future.setException(
                             IllegalArgumentException("No playable episode in selection"),
                         )
@@ -472,12 +488,17 @@ class PlaybackService : MediaLibraryService() {
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         val exoPlayer = player ?: return
+        log.info(
+            "playback",
+            "PlaybackService task removed (playWhenReady=${exoPlayer.playWhenReady}, items=${exoPlayer.mediaItemCount})",
+        )
         if (!exoPlayer.playWhenReady || exoPlayer.mediaItemCount == 0) {
             stopSelf()
         }
     }
 
     override fun onDestroy() {
+        log.info("playback", "PlaybackService destroyed")
         val current = player?.currentMediaItem
         val position = player?.currentPosition ?: 0
         if (current != null && position > 0) {
@@ -496,7 +517,21 @@ class PlaybackService : MediaLibraryService() {
     }
 
     private val playerListener = object : Player.Listener {
+        override fun onPlayerError(error: PlaybackException) {
+            log.error(
+                "playback",
+                "PlaybackService error ${error.errorCodeName} (code=${error.errorCode}) " +
+                    "episode=${player?.currentMediaItem?.mediaId ?: "-"} " +
+                    "pos=${player?.currentPosition ?: 0}",
+                error,
+            )
+        }
+
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            log.info(
+                "playback",
+                "PlaybackService media item=${mediaItem?.mediaId ?: "-"} reason=$reason",
+            )
             val heldEpisodeId = outroPauseEpisodeId
             if (heldEpisodeId != null && mediaItem?.mediaId != heldEpisodeId) {
                 outroPauseEpisodeId = null
@@ -532,6 +567,11 @@ class PlaybackService : MediaLibraryService() {
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
+            log.info(
+                "playback",
+                "PlaybackService state=${playbackStateName(playbackState)} " +
+                    "episode=${player?.currentMediaItem?.mediaId ?: "-"} pos=${player?.currentPosition ?: 0}",
+            )
             if (playbackState == Player.STATE_ENDED) {
                 sleepTimer?.clearIfAtEnd()
                 serviceScope.launch { onEpisodeEnded() }
@@ -539,6 +579,11 @@ class PlaybackService : MediaLibraryService() {
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
+            log.info(
+                "playback",
+                "PlaybackService isPlaying=$isPlaying " +
+                    "episode=${player?.currentMediaItem?.mediaId ?: "-"} pos=${player?.currentPosition ?: 0}",
+            )
             if (!isPlaying) {
                 val current = player?.currentMediaItem
                 val positionMs = player?.currentPosition ?: 0
@@ -567,6 +612,12 @@ class PlaybackService : MediaLibraryService() {
             newPosition: Player.PositionInfo,
             reason: Int,
         ) {
+            log.info(
+                "playback",
+                "PlaybackService discontinuity reason=$reason " +
+                    "episode=${newPosition.mediaItem?.mediaId ?: "-"} " +
+                    "from=${oldPosition.positionMs} to=${newPosition.positionMs}",
+            )
             if (oldPosition.mediaItemIndex == newPosition.mediaItemIndex) {
                 if (suppressNextSeek) {
                     suppressNextSeek = false
@@ -608,7 +659,10 @@ class PlaybackService : MediaLibraryService() {
     }
 
     private suspend fun startEpisodeNow(episodeId: String, startPositionMs: Long? = null): Boolean {
-        if (episodes.playableEpisode(episodeId) == null) return false
+        if (episodes.playableEpisode(episodeId) == null) {
+            log.warn("playback", "PlaybackService cannot start episode $episodeId: not playable")
+            return false
+        }
         queue.playNow(episodeId)
         val entries = queue.queueEntries()
         val entry = entries.firstOrNull { it.episodeId == episodeId } ?: return false
@@ -621,13 +675,19 @@ class PlaybackService : MediaLibraryService() {
             statsRecorder?.noteIntroSkip(episodeId, targetMs - resumeMs)
             targetMs
         }
+        log.info(
+            "playback",
+            "PlaybackService starting episode=$episodeId position=$effectiveStart " +
+                "queue=${entries.size} audio=${entry.audioUrl}",
+        )
         synchronizer?.sync(
             desired = entries,
             currentPositionMs = player?.currentPosition ?: 0,
             startEpisodeId = episodeId,
             startPositionMs = effectiveStart,
         )
-        player?.play()
+        val played = player?.play()
+        log.info("playback", "PlaybackService play() for episode=$episodeId returned=$played")
         return true
     }
 

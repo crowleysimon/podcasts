@@ -1,5 +1,6 @@
 package com.crowleysimon.podcasts.network
 
+import com.crowleysimon.podcasts.testing.RecordingLog
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.test.runTest
@@ -17,12 +18,14 @@ import org.junit.Test
 class HttpFeedFetcherTest {
     private lateinit var server: MockWebServer
     private lateinit var fetcher: HttpFeedFetcher
+    private lateinit var log: RecordingLog
 
     @Before
     fun setUp() {
         server = MockWebServer()
         server.start()
-        fetcher = HttpFeedFetcher(OkHttpClient())
+        log = RecordingLog()
+        fetcher = HttpFeedFetcher(OkHttpClient(), log)
     }
 
     @After
@@ -88,5 +91,24 @@ class HttpFeedFetcherTest {
 
         assertTrue(failure is IOException)
         assertEquals("Feed is too large (over 25 MB)", failure?.message)
+    }
+
+    @Test
+    fun `logs response status and request failures`() = runTest {
+        val okUrl = server.url("/feed").toString()
+        server.enqueue(MockResponse().setResponseCode(200).setBody("<rss/>"))
+        fetcher.fetch(okUrl, etag = null, lastModified = null)
+        val okLog = log.read()
+        assertTrue("successful fetch missing from:\n$okLog", okLog.contains(okUrl))
+        assertTrue("status missing from:\n$okLog", okLog.contains("HTTP 200"))
+
+        val bigUrl = server.url("/big").toString()
+        val oversized = "a".repeat((HttpFeedFetcher.MAX_BODY_BYTES + 1).toInt())
+        server.enqueue(MockResponse().setResponseCode(200).setBody(oversized))
+        runCatching { fetcher.fetch(bigUrl, etag = null, lastModified = null) }
+
+        val failureLog = log.read()
+        assertTrue("failed request missing from:\n$failureLog", failureLog.contains(bigUrl))
+        assertTrue("failure cause missing from:\n$failureLog", failureLog.contains("Feed is too large"))
     }
 }

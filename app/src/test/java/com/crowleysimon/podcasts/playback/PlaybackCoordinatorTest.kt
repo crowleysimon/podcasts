@@ -11,7 +11,9 @@ import com.crowleysimon.podcasts.data.EpisodeRepository
 import com.crowleysimon.podcasts.data.PodcastRepository
 import com.crowleysimon.podcasts.data.PodcastsDatabase
 import com.crowleysimon.podcasts.data.QueueRepository
+import com.crowleysimon.podcasts.diagnostics.DiagnosticLog
 import com.crowleysimon.podcasts.settings.SettingsStore
+import com.crowleysimon.podcasts.testing.RecordingLog
 import com.crowleysimon.podcasts.testing.testSettingsStore
 import java.time.Clock
 import java.time.Instant
@@ -114,13 +116,17 @@ class PlaybackCoordinatorTest {
         )
     }
 
-    private fun coordinator(connection: PlaybackConnection): PlaybackCoordinator {
+    private fun coordinator(
+        connection: PlaybackConnection,
+        log: DiagnosticLog = DiagnosticLog.NoOp,
+    ): PlaybackCoordinator {
         val context = ApplicationProvider.getApplicationContext<Context>()
         return PlaybackCoordinator(
             connection = connection,
             queue = queue,
             episodes = episodes,
             settings = testSettingsStore(context, scope),
+            log = log,
         )
     }
 
@@ -138,6 +144,41 @@ class PlaybackCoordinatorTest {
         val (action, args) = connection.commands.single()
         assertEquals(PlaybackService.ACTION_PLAY_EPISODE, action)
         assertEquals("e1", args.getString(PlaybackService.KEY_PLAY_EPISODE_ID))
+    }
+
+    @Test
+    fun `playEpisode logs the start and a command that the service did not receive`() = runTest {
+        seedEpisode("e1", "https://example.com/e1.mp3")
+        val log = RecordingLog()
+        val connection = object : PlaybackConnection(
+            ApplicationProvider.getApplicationContext(),
+            scope,
+        ) {
+            override val state: StateFlow<PlayerState> = MutableStateFlow(PlayerState.Empty)
+            override suspend fun sendCustomCommand(action: String, args: Bundle): Boolean = false
+        }
+
+        coordinator(connection, log).playEpisode("e1")
+
+        val text = log.read()
+        assertTrue("start not logged:\n$text", text.contains("Starting episode e1"))
+        assertTrue("undelivered command not logged:\n$text", text.contains("not delivered"))
+    }
+
+    @Test
+    fun `playEpisode logs when an episode is not playable`() = runTest {
+        seedEpisode("e2", "http://example.com/e2.mp3")
+        val log = RecordingLog()
+        val connection = RecordingConnection(
+            ApplicationProvider.getApplicationContext(),
+            scope,
+        )
+
+        coordinator(connection, log).playEpisode("e2")
+
+        val text = log.read()
+        assertTrue("unplayable episode not logged:\n$text", text.contains("e2"))
+        assertTrue("reason not logged:\n$text", text.contains("not playable"))
     }
 
     @Test

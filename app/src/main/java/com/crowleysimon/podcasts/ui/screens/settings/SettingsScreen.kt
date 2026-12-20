@@ -72,6 +72,7 @@ fun SettingsScreen(
     val storagePaused by viewModel.storagePaused.collectAsStateWithLifecycle()
     val cacheSize by viewModel.cacheSize.collectAsStateWithLifecycle()
     val status by viewModel.status.collectAsStateWithLifecycle()
+    val statusOk by viewModel.statusOk.collectAsStateWithLifecycle()
     val notificationsBlocked by viewModel.notificationsBlocked.collectAsStateWithLifecycle()
     val canFollowFamily by viewModel.canFollowFamily.collectAsStateWithLifecycle()
 
@@ -82,6 +83,12 @@ fun SettingsScreen(
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { granted -> viewModel.setNotificationsEnabled(granted) }
+
+    val exportLogsLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/plain"),
+    ) { uri ->
+        uri?.let { viewModel.exportLogs(context.contentResolver, it) }
+    }
 
     val toggleNotifications = {
         when {
@@ -232,6 +239,13 @@ fun SettingsScreen(
                 viewModel::clearCache,
             ),
         )
+        add(
+            SettingsRow(
+                "export_logs",
+                stringResource(R.string.settings_export_logs),
+                { exportLogsLauncher.launch(viewModel.suggestedLogFileName()) },
+            ),
+        )
         add(SettingsRow("stats", stringResource(R.string.title_stats), onStats))
         add(SettingsRow("licences", stringResource(R.string.title_licences), onLicences))
         add(SettingsRow("version", stringResource(R.string.settings_version, versionName), null))
@@ -295,7 +309,11 @@ fun SettingsScreen(
             Text(
                 text = message,
                 style = MaterialTheme.typography.bodySmall,
-                color = LocalPodcastsAccents.current.success,
+                color = if (statusOk) {
+                    LocalPodcastsAccents.current.success
+                } else {
+                    MaterialTheme.colorScheme.error
+                },
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp),
             )
         }

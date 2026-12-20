@@ -180,6 +180,7 @@ class RefreshPipelineFlowTest {
             items = listOf(servedItem("worker-1", "Worker episode", hoursAgo = 1)),
         )
         val runner = realRunner()
+        val log = com.crowleysimon.podcasts.testing.RecordingLog()
         val worker = TestListenableWorkerBuilder<RefreshWorker>(context)
             .setWorkerFactory(
                 object : WorkerFactory() {
@@ -187,7 +188,7 @@ class RefreshPipelineFlowTest {
                         appContext: Context,
                         workerClassName: String,
                         workerParameters: WorkerParameters,
-                    ): ListenableWorker = RefreshWorker(appContext, workerParameters, runner)
+                    ): ListenableWorker = RefreshWorker(appContext, workerParameters, runner, log)
                 },
             )
             .build()
@@ -198,6 +199,9 @@ class RefreshPipelineFlowTest {
         val stored = runBlocking { database.podcastDao().episodesForPodcast(podcastId) }
         assertEquals(listOf("Worker episode"), stored.map { it.title })
         assertEquals("success", runBlocking { podcasts.getPodcast(podcastId)!!.lastResult })
+        val workerLog = log.read()
+        assertTrue("worker start missing from:\n$workerLog", workerLog.contains("Refresh worker started"))
+        assertTrue("worker success missing from:\n$workerLog", workerLog.contains("Refresh worker succeeded"))
     }
 
     // ------------------------------------------- H-7/H-8/H-9: Home banner + summary

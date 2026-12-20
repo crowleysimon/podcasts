@@ -4,6 +4,7 @@ import com.crowleysimon.podcasts.data.EpisodeRepository
 import com.crowleysimon.podcasts.data.PodcastEntity
 import com.crowleysimon.podcasts.data.PodcastRepository
 import com.crowleysimon.podcasts.downloads.AutoDownloadEnqueuer
+import com.crowleysimon.podcasts.diagnostics.DiagnosticLog
 import com.crowleysimon.podcasts.feed.ChapterRefresher
 import com.crowleysimon.podcasts.feed.FeedParser
 import com.crowleysimon.podcasts.network.FeedFetcher
@@ -36,17 +37,23 @@ class RefreshRunner @Inject constructor(
     private val autoDownload: AutoDownloadEnqueuer,
     private val network: NetworkStatus,
     private val clock: Clock,
+    private val log: DiagnosticLog = DiagnosticLog.NoOp,
 ) : Refresher {
     private val refreshMutex = Mutex()
 
     override suspend fun refreshAll(): RefreshSummary = refreshMutex.withLock {
-        if (!canRefresh()) return@withLock RefreshSummary(0, 0, skippedMetered = true)
+        if (!canRefresh()) {
+            log.info("refresh", "Refresh all skipped: Wi-Fi only and network is metered")
+            return@withLock RefreshSummary(0, 0, skippedMetered = true)
+        }
         podcasts.purgeDeleted(clock.millis() - DELETED_RETENTION_MS)
+        val active = podcasts.activePodcasts()
+        log.info("refresh", "Refresh all started: ${active.size} show(s)")
         var newEpisodes = 0
         var failedPodcasts = 0
         var notifyEpisodes = 0
         var notifyShows = 0
-        for (podcast in podcasts.activePodcasts()) {
+        for (podcast in active) {
             when (val outcome = refreshPodcast(podcast)) {
                 is PodcastOutcome.Updated -> {
                     newEpisodes += outcome.newEpisodes
@@ -65,14 +72,22 @@ class RefreshRunner @Inject constructor(
             notifier.notifyDigest(notifyEpisodes, notifyShows)
         }
         chapters.refreshPending()
+        log.info("refresh", "Refresh all finished: $newEpisodes new, $failedPodcasts failed")
         RefreshSummary(newEpisodes = newEpisodes, failedPodcasts = failedPodcasts)
     }
 
     override suspend fun refreshFeed(podcastId: String): RefreshSummary = refreshMutex.withLock {
-        if (!canRefresh()) return@withLock RefreshSummary(0, 0, skippedMetered = true)
+        if (!canRefresh()) {
+            log.info("refresh", "Refresh feed $podcastId skipped: Wi-Fi only and network is metered")
+            return@withLock RefreshSummary(0, 0, skippedMetered = true)
+        }
         val podcast = podcasts.getPodcast(podcastId)
             ?.takeIf { it.deletedAt == null }
-            ?: return@withLock RefreshSummary(0, 0)
+            ?: run {
+                log.warn("refresh", "Refresh feed skipped: show $podcastId is missing or deleted")
+                return@withLock RefreshSummary(0, 0)
+            }
+        log.info("refresh", "Refresh feed started: ${podcast.title} (${podcast.feedUrl})")
         val summary = when (val outcome = refreshPodcast(podcast)) {
             is PodcastOutcome.Updated -> {
                 autoDownload.enqueue(podcast, outcome.newEpisodeIds)
@@ -88,6 +103,10 @@ class RefreshRunner @Inject constructor(
             PodcastOutcome.Failed -> RefreshSummary(0, 1)
         }
         chapters.refreshPending()
+        log.info(
+            "refresh",
+            "Refresh feed finished for ${podcast.title}: ${summary.newEpisodes} new, ${summary.failedPodcasts} failed",
+        )
         summary
     }
 
@@ -100,6 +119,7 @@ class RefreshRunner @Inject constructor(
             val result = fetcher.fetch(podcast.feedUrl, podcast.etag, podcast.lastModified)
             when {
                 result.status == 304 -> {
+                    log.info("refresh", "${podcast.title}: not modified (${podcast.feedUrl})")
                     podcasts.upsertPodcast(
                         podcast.copy(
                             lastFetchedAt = now,
@@ -120,15 +140,22 @@ class RefreshRunner @Inject constructor(
                         etag = result.etag,
                         lastModified = result.lastModified,
                     )
+                    log.info(
+                        "refresh",
+                        "${podcast.title}: updated, ${applied.newEpisodeIds.size} new of " +
+                            "${parsed.episodes.size} episode(s) (${podcast.feedUrl})",
+                    )
                     PodcastOutcome.Updated(applied.newEpisodeIds.size, applied.newEpisodeIds)
                 }
 
                 else -> {
+                    val message = "HTTP ${result.status}"
+                    log.warn("refresh", "${podcast.title}: refresh failed with $message (${podcast.feedUrl})")
                     podcasts.upsertPodcast(
                         podcast.copy(
                             lastFetchedAt = now,
                             lastResult = "error",
-                            errorMessage = "HTTP ${result.status}",
+                            errorMessage = message,
                             updatedAt = now,
                         ),
                     )
@@ -138,6 +165,7 @@ class RefreshRunner @Inject constructor(
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (throwable: Throwable) {
+            log.error("refresh", "${podcast.title}: refresh failed (${podcast.feedUrl})", throwable)
             podcasts.upsertPodcast(
                 podcast.copy(
                     lastFetchedAt = now,

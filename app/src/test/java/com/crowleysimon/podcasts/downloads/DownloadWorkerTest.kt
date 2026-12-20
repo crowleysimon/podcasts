@@ -16,8 +16,10 @@ import com.crowleysimon.podcasts.data.EpisodeEntity
 import com.crowleysimon.podcasts.data.EpisodeRepository
 import com.crowleysimon.podcasts.data.PodcastRepository
 import com.crowleysimon.podcasts.data.PodcastsDatabase
+import com.crowleysimon.podcasts.diagnostics.DiagnosticLog
 import com.crowleysimon.podcasts.network.NetworkStatus
 import com.crowleysimon.podcasts.settings.SettingsStore
+import com.crowleysimon.podcasts.testing.RecordingLog
 import com.crowleysimon.podcasts.testing.testSettingsStore
 import java.io.File
 import java.time.Clock
@@ -94,6 +96,7 @@ class DownloadWorkerTest {
         private val storage: StorageManager,
         private val settings: SettingsStore,
         private val network: NetworkStatus,
+        private val log: DiagnosticLog = DiagnosticLog.NoOp,
     ) : WorkerFactory() {
         override fun createWorker(
             appContext: Context,
@@ -112,6 +115,7 @@ class DownloadWorkerTest {
                 storage,
                 settings,
                 network,
+                log,
             )
         }
     }
@@ -184,6 +188,7 @@ class DownloadWorkerTest {
         network: NetworkStatus = FakeNetwork(),
         foreground: Boolean = false,
         downloadNotifier: DownloadNotifier = notifier,
+        log: DiagnosticLog = DiagnosticLog.NoOp,
     ): DownloadWorker =
         TestListenableWorkerBuilder.from(context, DownloadWorker::class.java)
             .setInputData(
@@ -203,6 +208,7 @@ class DownloadWorkerTest {
                     storage,
                     settings,
                     network,
+                    log,
                 ),
             )
             .build()
@@ -216,6 +222,20 @@ class DownloadWorkerTest {
         downloads.markDownloaded(id, file.absolutePath, bytes)
         episodes.setPlayed(id, true)
         return file.absolutePath
+    }
+
+    @Test
+    fun `a failed download is logged with episode and cause`() = runTest {
+        seedEpisode("e1")
+        downloader.result = DownloadResult.Failure("HTTP 404", retryable = false)
+        val log = RecordingLog()
+
+        val result = worker(attempt = 1, log = log).doWork()
+
+        assertEquals(ListenableWorker.Result.failure(), result)
+        val text = log.read()
+        assertTrue("episode missing from:\n$text", text.contains("e1"))
+        assertTrue("cause missing from:\n$text", text.contains("HTTP 404"))
     }
 
     @Test

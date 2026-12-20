@@ -3,14 +3,18 @@ package com.crowleysimon.podcasts.playback
 import android.content.ComponentName
 import android.content.Context
 import android.os.Bundle
+import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionResult
 import androidx.media3.session.SessionToken
+import com.crowleysimon.podcasts.diagnostics.DiagnosticLog
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.util.concurrent.Executor
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
@@ -28,6 +32,7 @@ import kotlinx.coroutines.withContext
 open class PlaybackConnection @Inject constructor(
     @ApplicationContext private val context: Context,
     private val scope: CoroutineScope,
+    private val log: DiagnosticLog = DiagnosticLog.NoOp,
 ) {
     private val _state = MutableStateFlow(PlayerState.Empty)
     open val state: StateFlow<PlayerState> = _state
@@ -44,6 +49,32 @@ open class PlaybackConnection @Inject constructor(
     private val playerListener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
             refreshState()
+        }
+
+        override fun onPlayerError(error: PlaybackException) {
+            log.error(
+                "playback",
+                "Player error: ${error.errorCodeName} (code=${error.errorCode}) " +
+                    "episode=${controller?.currentMediaItem?.mediaId ?: "-"}",
+                error,
+            )
+        }
+
+        override fun onPlaybackStateChanged(playbackState: Int) {
+            log.info("playback", "Connection playback state=${playbackStateName(playbackState)}")
+        }
+
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            val current = controller
+            log.info(
+                "playback",
+                "Connection isPlaying=$isPlaying episode=${current?.currentMediaItem?.mediaId ?: "-"} " +
+                    "pos=${current?.currentPosition ?: 0}",
+            )
+        }
+
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            log.info("playback", "Connection media item=${mediaItem?.mediaId ?: "-"} reason=$reason")
         }
     }
 
@@ -65,6 +96,7 @@ open class PlaybackConnection @Inject constructor(
 
     open fun connect() {
         if (future != null) return
+        log.info("playback", "Connecting to playback service (attempt ${retries + 1})")
         val token = SessionToken(context, ComponentName(context, PlaybackService::class.java))
         val pending = MediaController.Builder(context, token)
             .setListener(listener)
@@ -79,10 +111,17 @@ open class PlaybackConnection @Inject constructor(
             } catch (throwable: Throwable) {
                 if (future !== pending) return@launch
                 future = null
+                log.error(
+                    "playback",
+                    "Playback service connection failed (attempt ${retries + 1}/$MAX_CONNECT_RETRIES)",
+                    throwable,
+                )
                 if (retries < MAX_CONNECT_RETRIES) {
                     retries++
                     delay(CONNECT_RETRY_DELAY_MS)
                     connect()
+                } else {
+                    log.error("playback", "Playback service connection gave up after $MAX_CONNECT_RETRIES retries")
                 }
             }
         }
@@ -91,6 +130,7 @@ open class PlaybackConnection @Inject constructor(
     private fun onConnected(controller: MediaController) {
         retries = 0
         this.controller = controller
+        log.info("playback", "Connected to playback service")
         controller.addListener(playerListener)
         startTicker()
         controller.sendCustomCommand(
@@ -119,11 +159,30 @@ open class PlaybackConnection @Inject constructor(
 
     open suspend fun sendCustomCommand(action: String, args: Bundle = Bundle.EMPTY): Boolean =
         withController { controller ->
-            controller.sendCustomCommand(SessionCommand(action, Bundle.EMPTY), args)
+            val result = controller.sendCustomCommand(SessionCommand(action, Bundle.EMPTY), args)
+            log.info("playback", "Sent command $action")
+            result.addListener(
+                {
+                    runCatching { result.get() }
+                        .onSuccess { sessionResult ->
+                            if (sessionResult.resultCode != SessionResult.RESULT_SUCCESS) {
+                                log.warn("playback", "Command $action returned code ${sessionResult.resultCode}")
+                            }
+                        }
+                        .onFailure { throwable ->
+                            log.error("playback", "Command $action failed", throwable)
+                        }
+                },
+                Executor { it.run() },
+            )
             true
-        } ?: false
+        } ?: run {
+            log.warn("playback", "Command $action dropped: controller not connected")
+            false
+        }
 
     open fun release() {
+        log.info("playback", "Releasing playback connection")
         ticker?.cancel()
         ticker = null
         connectJob?.cancel()

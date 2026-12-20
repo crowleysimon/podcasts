@@ -2,6 +2,7 @@ package com.crowleysimon.podcasts.downloads
 
 import android.content.Context
 import com.crowleysimon.podcasts.data.EpisodeEntity
+import com.crowleysimon.podcasts.diagnostics.DiagnosticLog
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.time.Clock
@@ -18,6 +19,7 @@ class OkHttpDownloader @Inject constructor(
     private val client: OkHttpClient,
     @ApplicationContext private val context: Context,
     private val clock: Clock,
+    private val log: DiagnosticLog = DiagnosticLog.NoOp,
 ) : Downloader {
     override suspend fun download(
         episode: EpisodeEntity,
@@ -38,6 +40,7 @@ class OkHttpDownloader @Inject constructor(
                 .build()
             client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) {
+                    log.warn("download", "GET ${episode.audioUrl} -> HTTP ${response.code}")
                     return@withContext DownloadResult.Failure(
                         message = "HTTP ${response.code}",
                         retryable = response.code == 429 || response.code >= 500,
@@ -45,6 +48,10 @@ class OkHttpDownloader @Inject constructor(
                 }
                 val body = response.body
                 if (!isAudioResponse(episode.audioUrl, body.contentType()?.toString())) {
+                    log.warn(
+                        "download",
+                        "GET ${episode.audioUrl} returned non-audio content type ${body.contentType()}",
+                    )
                     return@withContext DownloadResult.Failure("Not an audio file", retryable = false)
                 }
                 val total = body.contentLength().takeIf { it >= 0 }
@@ -72,6 +79,10 @@ class OkHttpDownloader @Inject constructor(
                 }
                 if (total != null && downloaded != total) {
                     part.delete()
+                    log.warn(
+                        "download",
+                        "Incomplete download for ${episode.id} ($downloaded/$total bytes from ${episode.audioUrl})",
+                    )
                     return@withContext DownloadResult.Failure(
                         "Incomplete download ($downloaded/$total)",
                         retryable = true,
@@ -80,6 +91,7 @@ class OkHttpDownloader @Inject constructor(
                 target.delete()
                 if (!part.renameTo(target)) {
                     part.delete()
+                    log.warn("download", "Could not finalise download for ${episode.id}")
                     return@withContext DownloadResult.Failure("Could not finalise download", retryable = true)
                 }
                 DownloadResult.Success(path = target.absolutePath, bytes = downloaded)
@@ -89,6 +101,11 @@ class OkHttpDownloader @Inject constructor(
             throw cancellation
         } catch (throwable: Throwable) {
             part.delete()
+            log.error(
+                "download",
+                "Download failed for episode ${episode.id} (${episode.audioUrl})",
+                throwable,
+            )
             DownloadResult.Failure(
                 message = throwable.message ?: throwable::class.java.simpleName,
                 retryable = true,
