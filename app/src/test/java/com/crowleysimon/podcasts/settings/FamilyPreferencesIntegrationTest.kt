@@ -176,23 +176,28 @@ class FamilyPreferencesIntegrationTest {
 
             // Clearing overrides ("Follow family") returns to family provider values.
             viewModel.clearAppearanceOverrides()
-            shadowOf(Looper.getMainLooper()).idle()
-            withContext(Dispatchers.IO) {
-                try {
-                    withTimeout(20_000) {
-                        assertEquals(ThemeMode.LIGHT, store.themeMode.first { it == ThemeMode.LIGHT })
-                        assertEquals(HintBarStyle.OFF, store.hintBarStyle.first { it == HintBarStyle.OFF })
-                        assertFalse(viewModel.canFollowFamily.first { !it })
+            try {
+                withTimeout(20_000) {
+                    while (store.hasAppearanceOverride.first() ||
+                        store.themeMode.first() != ThemeMode.LIGHT ||
+                        store.hintBarStyle.first() != HintBarStyle.OFF ||
+                        viewModel.canFollowFamily.value
+                    ) {
+                        shadowOf(Looper.getMainLooper()).idle()
+                        kotlinx.coroutines.delay(10)
                     }
-                } catch (e: TimeoutCancellationException) {
-                    throw AssertionError(
-                        "Timed out at [clear-overrides]: theme=${store.themeMode.first()}, " +
-                            "hint=${store.hintBarStyle.first()}, canFollow=${viewModel.canFollowFamily.value}, " +
-                            "override=${store.themeModeOverride.first()}/${store.hintBarStyleOverride.first()}",
-                        e,
-                    )
                 }
+            } catch (e: TimeoutCancellationException) {
+                throw AssertionError(
+                    "Timed out at [clear-overrides]: theme=${store.themeMode.first()}, " +
+                        "hint=${store.hintBarStyle.first()}, canFollow=${viewModel.canFollowFamily.value}, " +
+                        "override=${store.themeModeOverride.first()}/${store.hintBarStyleOverride.first()}",
+                    e,
+                )
             }
+            assertEquals(ThemeMode.LIGHT, store.themeMode.first())
+            assertEquals(HintBarStyle.OFF, store.hintBarStyle.first())
+            assertFalse(viewModel.canFollowFamily.value)
             assertNull(store.themeModeOverride.first())
             assertNull(store.hintBarStyleOverride.first())
         } finally {
