@@ -1,8 +1,11 @@
 package com.crowleysimon.podcasts.playback.library
 
 import android.content.Context
+import androidx.media3.common.MediaItem
 import androidx.media3.session.LibraryResult
+import androidx.media3.session.MediaSession
 import androidx.test.core.app.ApplicationProvider
+import com.crowleysimon.podcasts.playback.PlaybackControllerPolicyTest.Companion.controller
 import java.util.concurrent.CancellationException
 import java.util.concurrent.ExecutionException
 import kotlinx.coroutines.CompletableDeferred
@@ -19,6 +22,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mockito.Mockito.mock
 import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
@@ -36,6 +40,17 @@ class LibrarySessionCallbackTest {
         override suspend fun children(parentId: String, page: Int, pageSize: Int) = emptyList<LibraryEntry>()
         override suspend fun item(id: String): LibraryEntry? = null
         override suspend fun search(query: String) = emptyList<LibraryEntry>()
+    }
+
+    @Test
+    fun ownAndTrustedControllersMayBrowseButUntrustedControllersReceivePermissionDenied() {
+        assertTrue(callback.canBrowse(controller(context.packageName, trusted = true)))
+        assertTrue(callback.canBrowse(controller("com.android.systemui", trusted = true)))
+        assertFalse(callback.canBrowse(controller("untrusted.controller", trusted = false)))
+
+        val denied = callback.denied<Unit>().get()
+
+        assertEquals(LibraryResult.RESULT_ERROR_PERMISSION_DENIED, denied.resultCode)
     }
 
     @Test
@@ -123,6 +138,17 @@ class LibrarySessionCallbackTest {
 
         assertEquals(LibraryResult.RESULT_SUCCESS, result.resultCode)
         assertEquals("episode:e1", result.value?.mediaId)
+    }
+
+    @Test
+    fun untrustedControllerCannotAddLibraryMediaItems() {
+        val result = callback.onAddMediaItems(
+            mock(MediaSession::class.java),
+            controller("untrusted.player", trusted = false),
+            listOf(MediaItem.Builder().setMediaId("episode:e1").build()),
+        ).get()
+
+        assertTrue(result.isEmpty())
     }
 
     @Test

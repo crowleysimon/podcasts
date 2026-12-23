@@ -67,6 +67,11 @@ class PlaybackServiceRule : TestWatcher() {
         serviceController = created
     }
 
+    fun destroyService() {
+        serviceController?.destroy()
+        serviceController = null
+    }
+
     fun connectBrowser(): MediaBrowser {
         registerService()
         val context = ApplicationProvider.getApplicationContext<Context>()
