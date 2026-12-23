@@ -99,9 +99,7 @@ class PlaybackCoordinator @Inject constructor(
     suspend fun seekToChapter(episodeId: String, startMs: Long) {
         if (connection.currentMediaItemId() == episodeId) {
             log.info("playback", "Seeking episode $episodeId to chapter at ${startMs}ms")
-            connection.withController { controller ->
-                controller.seekTo(controller.currentMediaItemIndex, startMs)
-            }
+            connection.seekToCurrentItem(startMs)
         } else {
             startEpisode(episodeId, startPositionMs = startMs)
         }

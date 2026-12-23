@@ -5,11 +5,14 @@ import com.crowleysimon.podcasts.data.ListeningStatsRepository
 import java.time.Clock
 import java.util.UUID
 import kotlin.math.abs
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 data class RecorderSnapshot(
     val episodeId: String?,
@@ -51,6 +54,7 @@ class ListeningSessionRecorder(
     )
 
     private var job: Job? = null
+    private val closeMutex = Mutex()
     private var open: OpenSession? = null
     private var lastTickAt: Long = 0
     private var lastPositionMs: Long = 0
@@ -88,7 +92,7 @@ class ListeningSessionRecorder(
     }
 
     fun start(scope: CoroutineScope) {
-        job?.cancel()
+        if (job?.isActive == true) return
         job = scope.launch {
             while (isActive) {
                 delay(intervalMs)
@@ -176,31 +180,39 @@ class ListeningSessionRecorder(
     }
 
     private suspend fun closeSession(now: Long) {
-        val session = open ?: return
-        open = null
-        if (session.wallMs <= 0) return
-        stats.record(
-            ListeningSessionEntity(
-                id = idFactory(),
-                episodeId = session.episodeId,
-                podcastId = session.podcastId,
-                podcastTitle = session.podcastTitle,
-                startedAt = session.startedAt,
-                endedAt = now.coerceAtLeast(session.startedAt),
-                wallMs = session.wallMs,
-                contentMs = session.contentMs,
-                silenceMs = session.silenceMs,
-                speed = session.speed,
-                seekForwardMs = session.seekForwardMs,
-                seekBackMs = session.seekBackMs,
-                introSkippedMs = session.introSkippedMs,
-                outroSkippedMs = session.outroSkippedMs,
-                completed = PlaybackRules.shouldMarkPlayed(
-                    session.lastPositionMs,
-                    session.lastDurationMs,
-                ),
-            ),
-        )
+        closeMutex.withLock {
+            val session = open ?: return
+            open = null
+            if (session.wallMs <= 0) return
+            try {
+                stats.record(
+                    ListeningSessionEntity(
+                        id = idFactory(),
+                        episodeId = session.episodeId,
+                        podcastId = session.podcastId,
+                        podcastTitle = session.podcastTitle,
+                        startedAt = session.startedAt,
+                        endedAt = now.coerceAtLeast(session.startedAt),
+                        wallMs = session.wallMs,
+                        contentMs = session.contentMs,
+                        silenceMs = session.silenceMs,
+                        speed = session.speed,
+                        seekForwardMs = session.seekForwardMs,
+                        seekBackMs = session.seekBackMs,
+                        introSkippedMs = session.introSkippedMs,
+                        outroSkippedMs = session.outroSkippedMs,
+                        completed = PlaybackRules.shouldMarkPlayed(
+                            session.lastPositionMs,
+                            session.lastDurationMs,
+                        ),
+                    ),
+                )
+            } catch (cancellation: CancellationException) {
+                // A cancelled caller must not erase the only source for the final flush.
+                open = session
+                throw cancellation
+            }
+        }
     }
 
     companion object {

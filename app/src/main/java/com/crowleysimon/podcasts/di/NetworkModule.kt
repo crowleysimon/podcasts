@@ -23,6 +23,7 @@ object NetworkModule {
     fun provideOkHttpClient(): OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
+        .writeTimeout(30, TimeUnit.SECONDS)
         .callTimeout(60, TimeUnit.SECONDS)
         .addInterceptor { chain ->
             chain.proceed(
@@ -32,6 +33,17 @@ object NetworkModule {
             )
         }
         .addInterceptor(SecureRedirectInterceptor())
+        .build()
+
+    /** Audio can make steady progress for longer than a metadata call's total deadline. */
+    @Provides
+    @Singleton
+    @TransferClient
+    fun provideTransferClient(client: OkHttpClient): OkHttpClient = client.newBuilder()
+        .callTimeout(0, TimeUnit.MILLISECONDS)
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(30, TimeUnit.SECONDS)
+        .writeTimeout(30, TimeUnit.SECONDS)
         .build()
 
     @Provides
