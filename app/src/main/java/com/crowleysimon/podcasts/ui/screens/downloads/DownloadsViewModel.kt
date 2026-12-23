@@ -5,7 +5,6 @@ import androidx.lifecycle.viewModelScope
 import com.crowleysimon.podcasts.data.DownloadRepository
 import com.crowleysimon.podcasts.data.EpisodeListItem
 import com.crowleysimon.podcasts.downloads.DownloadEnqueuer
-import com.crowleysimon.podcasts.downloads.StorageManager
 import com.crowleysimon.podcasts.settings.SettingsStore
 import com.crowleysimon.podcasts.ui.format.Formatters
 import com.crowleysimon.podcasts.ui.format.nowTicker
@@ -16,7 +15,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -24,6 +22,7 @@ sealed interface DownloadItem {
     data object Storage : DownloadItem
     data class Header(val title: String) : DownloadItem
     data class Failed(val item: EpisodeListItem) : DownloadItem
+    data class Queued(val item: EpisodeListItem) : DownloadItem
     data class Downloading(val item: EpisodeListItem) : DownloadItem
     data class Downloaded(val item: EpisodeListItem) : DownloadItem
     data object RetryAll : DownloadItem
@@ -32,7 +31,6 @@ sealed interface DownloadItem {
 @HiltViewModel
 class DownloadsViewModel @Inject constructor(
     private val downloads: DownloadRepository,
-    private val storage: StorageManager,
     private val enqueuer: DownloadEnqueuer,
     private val settings: SettingsStore,
     private val clock: Clock,
@@ -50,14 +48,19 @@ class DownloadsViewModel @Inject constructor(
 
     val items: StateFlow<List<DownloadItem>> = combine(
         downloads.observeFailed(),
+        downloads.observeQueued(),
         downloads.observeDownloading(),
         downloads.observeDownloaded(),
-    ) { failed, downloading, downloaded ->
+    ) { failed, queued, downloading, downloaded ->
         buildList {
             if (failed.isNotEmpty()) {
                 add(DownloadItem.Header("Failed"))
                 add(DownloadItem.RetryAll)
                 addAll(failed.map { DownloadItem.Failed(it) })
+            }
+            if (queued.isNotEmpty()) {
+                add(DownloadItem.Header("Queued"))
+                addAll(queued.map { DownloadItem.Queued(it) })
             }
             if (downloading.isNotEmpty()) {
                 add(DownloadItem.Header("Downloading"))
@@ -76,13 +79,6 @@ class DownloadsViewModel @Inject constructor(
     private val _status = MutableStateFlow<String?>(null)
     val status: StateFlow<String?> = _status
 
-    init {
-        viewModelScope.launch {
-            storage.reconcile()
-            storage.enforceCap(settings.storageCapBytes.first())
-        }
-    }
-
     fun retry(episodeId: String) {
         viewModelScope.launch { enqueuer.enqueue(episodeId, expedited = true) }
     }
@@ -92,6 +88,13 @@ class DownloadsViewModel @Inject constructor(
             val failed = items.value.filterIsInstance<DownloadItem.Failed>()
             failed.forEach { enqueuer.enqueue(it.item.episode.id, expedited = true) }
             _status.value = "Retrying ${failed.size} downloads"
+        }
+    }
+
+    fun cancel(episodeId: String) {
+        viewModelScope.launch {
+            enqueuer.cancel(episodeId)
+            _status.value = "Download cancelled"
         }
     }
 

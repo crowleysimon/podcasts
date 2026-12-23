@@ -43,6 +43,7 @@ import com.crowleysimon.podcasts.testing.dispatchKey
 import com.crowleysimon.podcasts.testing.grantNotificationPermission
 import com.crowleysimon.podcasts.testing.resetWorkManager
 import com.crowleysimon.podcasts.work.RefreshRunner
+import com.crowleysimon.podcasts.work.RefreshCoordinator
 import com.crowleysimon.podcasts.work.RefreshWorker
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
@@ -114,6 +115,9 @@ class RefreshPipelineFlowTest {
 
     @Inject
     lateinit var downloadScheduler: DownloadScheduler
+
+    @Inject
+    lateinit var refreshCoordinator: RefreshCoordinator
 
     @Inject
     lateinit var clock: Clock
@@ -188,7 +192,7 @@ class RefreshPipelineFlowTest {
                         appContext: Context,
                         workerClassName: String,
                         workerParameters: WorkerParameters,
-                    ): ListenableWorker = RefreshWorker(appContext, workerParameters, runner, log)
+                    ): ListenableWorker = RefreshWorker(appContext, workerParameters, refreshCoordinator, log)
                 },
             )
             .build()

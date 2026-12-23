@@ -24,6 +24,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -71,6 +72,70 @@ class DiagnosticsExporterTest {
         scope.cancel()
         database.close()
         logDirectory.deleteRecursively()
+    }
+
+    @Test
+    fun `entire report redacts private and malformed urls including raw logs`() = runBlocking {
+        val podcasts = PodcastRepository(database.podcastDao(), clock)
+        val podcastId = podcasts.addPodcast(
+            "Private Show",
+            "https://alice:feed-password@private.example/feed.xml?token=subscription-secret#private",
+            null, null, null, null,
+        )
+        val downloads = DownloadRepository(database.podcastDao(), clock, context)
+        database.podcastDao().upsertEpisodes(
+            listOf(
+                EpisodeEntity(
+                    id = "private-episode",
+                    podcastId = podcastId,
+                    guid = "private-guid",
+                    title = "Private Episode",
+                    descriptionHtml = null,
+                    link = null,
+                    audioUrl = "https://bob:audio-password@cdn.example/episode.mp3?X-Amz-Signature=audio-secret#fragment",
+                    audioLengthBytes = null,
+                    audioMimeType = "audio/mpeg",
+                    durationSeconds = 600,
+                    publishedAt = clock.millis(),
+                    imageUrl = null,
+                    seasonNumber = null,
+                    episodeNumber = null,
+                    chaptersUrl = null,
+                    played = false,
+                    playedAt = null,
+                    playbackPositionMs = 0,
+                    lastPlayedAt = null,
+                    speedOverride = null,
+                    downloadState = DownloadState.FAILED.name,
+                    downloadPath = null,
+                    downloadedBytes = 0,
+                    downloadTotalBytes = null,
+                    downloadError = "redirect=https://reset.example/audio?signature=redirect-secret",
+                    firstSeenAt = clock.millis(),
+                    updatedAt = clock.millis(),
+                ),
+            ),
+        )
+        database.podcastDao().upsertPodcast(
+            database.podcastDao().getPodcast(podcastId)!!.copy(
+                errorMessage = "bad=https://user:pw@broken.example/%ZZ?token=malformed-secret",
+            ),
+        )
+        log.info("download", "content://media/external/private/item and https://signed.example/a?sig=event-secret")
+        downloads.markFailed("private-episode", "failure=https://edge.example/a?sig=download-secret")
+
+        val report = exporter.generate()
+
+        assertTrue(report.contains("feedUrl=https://private.example/feed.xml"))
+        assertTrue(report.contains("audioUrl=https://cdn.example/episode.mp3"))
+        assertTrue(report.contains("<redacted-url>"))
+        listOf(
+            "alice", "feed-password", "subscription-secret", "bob", "audio-password",
+            "audio-secret", "redirect-secret", "download-secret", "event-secret",
+            "malformed-secret", "user:pw", "X-Amz-Signature", "content://media",
+        ).forEach { leaked -> assertTrue("report leaked $leaked", leaked !in report) }
+        assertFalse("signature=" in report)
+        assertFalse("token=" in report)
     }
 
     @Test

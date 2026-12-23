@@ -242,6 +242,8 @@
     <!-- Downloads -->
     <string name="downloads_empty">No downloaded episodes</string>
     <string name="downloads_failed">Failed</string>
+    <string name="downloads_queued_cancel">Queued — waiting for constraints or retry · OK to cancel</string>
+    <string name="downloads_downloading_cancel">Downloading · OK to cancel</string>
     <string name="downloads_retry_all">Retry all</string>
     <string name="title_downloads_options">Downloads options</string>
     <string name="downloads_delete_all">Delete all downloads</string>

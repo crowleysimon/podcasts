@@ -48,6 +48,7 @@ internal fun downloadItemKey(item: DownloadItem): String = when (item) {
     DownloadItem.Storage -> "storage"
     is DownloadItem.Header -> "header:${item.title}"
     is DownloadItem.Failed -> "failed:${item.item.episode.id}"
+    is DownloadItem.Queued -> "queued:${item.item.episode.id}"
     is DownloadItem.Downloading -> "downloading:${item.item.episode.id}"
     is DownloadItem.Downloaded -> "downloaded:${item.item.episode.id}"
     DownloadItem.RetryAll -> "retry-all"
@@ -112,7 +113,8 @@ fun DownloadsScreen(
                     when (item) {
                         DownloadItem.Storage -> Unit
                         is DownloadItem.Failed -> viewModel.retry(item.item.episode.id)
-                        is DownloadItem.Downloading -> navigator.push(Screen.Episode(item.item.episode.id))
+                        is DownloadItem.Queued -> viewModel.cancel(item.item.episode.id)
+                        is DownloadItem.Downloading -> viewModel.cancel(item.item.episode.id)
                         is DownloadItem.Downloaded -> navigator.push(Screen.Episode(item.item.episode.id))
                         DownloadItem.RetryAll -> viewModel.retryAll()
                         is DownloadItem.Header -> Unit
@@ -151,10 +153,29 @@ fun DownloadsScreen(
                         )
                     }
 
+                    is DownloadItem.Queued -> DownloadRow(
+                        item = item.item,
+                        focused = focused,
+                        onClick = { viewModel.cancel(item.item.episode.id) },
+                    ) {
+                        Text(
+                            text = item.item.episode.title,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = stringResource(R.string.downloads_queued_cancel),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+
                     is DownloadItem.Downloading -> DownloadRow(
                         item = item.item,
                         focused = focused,
-                        onClick = { navigator.push(Screen.Episode(item.item.episode.id)) },
+                        onClick = { viewModel.cancel(item.item.episode.id) },
                     ) {
                         Text(
                             text = item.item.episode.title,
@@ -174,6 +195,12 @@ fun DownloadsScreen(
                                     .padding(top = 4.dp),
                                 color = MaterialTheme.colorScheme.secondary,
                                 trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                            )
+                        } else {
+                            Text(
+                                text = stringResource(R.string.downloads_downloading_cancel),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     }

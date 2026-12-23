@@ -40,7 +40,7 @@ class DiagnosticsExporter @Inject constructor(
         val playback = connection.state.value
         val appInfo = appInfo()
 
-        return buildString {
+        val report = buildString {
             appendLine("=== Podcasts diagnostics ===")
             appendLine("Generated: $generatedAt")
             appendLine("App: ${appInfo.versionName} (${appInfo.versionCode}), debuggable=${appInfo.debuggable}")
@@ -114,6 +114,9 @@ class DiagnosticsExporter @Inject constructor(
             appendLine("Event log:")
             appendLine(log.read().ifBlank { "(no events recorded)" })
         }
+        // A final boundary pass also covers legacy on-disk events and exception
+        // messages supplied by other DiagnosticLog implementations.
+        return DiagnosticSanitizer.sanitize(report)
     }
 
     private fun formatTime(epochMillis: Long?): String =

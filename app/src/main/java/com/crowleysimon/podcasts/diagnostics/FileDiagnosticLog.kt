@@ -38,12 +38,14 @@ class FileDiagnosticLog(
     }
 
     override fun read(): String = synchronized(lock) {
-        buildString {
-            for (file in listOf(archiveFile, currentFile)) {
-                if (!file.exists()) continue
-                runCatching { append(file.readText(Charsets.UTF_8)) }
-            }
-        }
+        DiagnosticSanitizer.sanitize(
+            buildString {
+                for (file in listOf(archiveFile, currentFile)) {
+                    if (!file.exists()) continue
+                    runCatching { append(file.readText(Charsets.UTF_8)) }
+                }
+            },
+        )
     }
 
     private fun append(level: String, category: String, message: String, throwable: Throwable?) {
@@ -74,7 +76,10 @@ class FileDiagnosticLog(
         throwable: Throwable?,
     ): String {
         val timestamp = DateTimeFormatter.ISO_INSTANT.format(clock.instant())
-        val oneLineMessage = message.replace('\n', ' ').replace('\r', ' ').take(MAX_MESSAGE_CHARS)
+        val oneLineMessage = DiagnosticSanitizer.sanitize(message)
+            .replace('\n', ' ')
+            .replace('\r', ' ')
+            .take(MAX_MESSAGE_CHARS)
         val text = buildString {
             append(timestamp)
             append(' ')
@@ -85,7 +90,9 @@ class FileDiagnosticLog(
             append(oneLineMessage)
             append('\n')
             if (throwable != null) {
-                val trace = throwable.stackTraceToString().trimEnd().take(MAX_TRACE_CHARS)
+                val trace = DiagnosticSanitizer.sanitize(throwable.stackTraceToString())
+                    .trimEnd()
+                    .take(MAX_TRACE_CHARS)
                 trace.lineSequence().forEach { line ->
                     append("    ")
                     append(line)

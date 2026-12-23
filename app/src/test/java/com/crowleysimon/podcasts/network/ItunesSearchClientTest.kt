@@ -115,4 +115,14 @@ class ItunesSearchClientTest {
         server.enqueue(MockResponse().setResponseCode(200).setBody("not json"))
         assertTrue(runCatching { client.search("x") }.isFailure)
     }
+
+    @Test
+    fun `a response over the byte cap fails before parsing`() = runTest {
+        val body = "{\"results\":[]}" + " ".repeat(ItunesSearchClient.MAX_BODY_BYTES.toInt())
+        server.enqueue(MockResponse().setResponseCode(200).setBody(body))
+
+        val error = runCatching { client.search("huge") }.exceptionOrNull()
+
+        assertTrue(error is java.io.IOException)
+    }
 }

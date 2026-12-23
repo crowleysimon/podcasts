@@ -36,7 +36,7 @@ class StorageManager @Inject constructor(
         downloads.reset(episodeId)
     }
 
-    suspend fun reconcile() {
+    suspend fun reconcile(activeWorkIds: Set<String> = emptySet()) {
         downloads.downloadedEpisodes().forEach { episode ->
             val path = episode.downloadPath
             if (path == null || !File(path).exists()) {
@@ -44,7 +44,7 @@ class StorageManager @Inject constructor(
             }
         }
         val referenced = downloads.downloadedEpisodes().mapNotNull { it.downloadPath }.toSet()
-        val activeIds = downloads.activeDownloadIds()
+        val activeIds = activeWorkIds
         val root = File(context.filesDir, "downloads")
         if (!root.exists()) return
         root.walkTopDown()

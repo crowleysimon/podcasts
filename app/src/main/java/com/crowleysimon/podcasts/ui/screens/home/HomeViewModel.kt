@@ -8,12 +8,9 @@ import com.crowleysimon.podcasts.data.PodcastRepository
 import com.crowleysimon.podcasts.playback.PlaybackConnection
 import com.crowleysimon.podcasts.playback.PlaybackCoordinator
 import com.crowleysimon.podcasts.playback.PlayerState
-import com.crowleysimon.podcasts.settings.SettingsStore
-import com.crowleysimon.podcasts.ui.format.Formatters
 import com.crowleysimon.podcasts.ui.format.nowTicker
-import com.crowleysimon.podcasts.work.RefreshScheduler
+import com.crowleysimon.podcasts.work.RefreshCoordinator
 import com.crowleysimon.podcasts.work.RefreshSummary
-import com.crowleysimon.podcasts.work.Refresher
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.Clock
 import javax.inject.Inject
@@ -23,7 +20,6 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -48,15 +44,22 @@ sealed interface RefreshUiState {
 class HomeViewModel @Inject constructor(
     private val podcasts: PodcastRepository,
     private val episodes: EpisodeRepository,
-    private val refresher: Refresher,
-    private val scheduler: RefreshScheduler,
-    private val settings: SettingsStore,
+    private val refreshJobs: RefreshCoordinator,
     private val connection: PlaybackConnection,
     private val coordinator: PlaybackCoordinator,
     private val clock: Clock,
 ) : ViewModel() {
-    private val _refreshState = MutableStateFlow<RefreshUiState>(RefreshUiState.Idle)
-    val refreshState: StateFlow<RefreshUiState> = _refreshState
+    /** Application-owned state survives Home recreation and includes worker refreshes. */
+    val refreshState: StateFlow<RefreshUiState> = refreshJobs.state.map { refresh ->
+        when {
+            refresh.running -> RefreshUiState.Refreshing
+            refresh.outcome != null -> RefreshUiState.Done(refresh.outcome)
+            refresh.error != null -> RefreshUiState.Done(
+                RefreshSummary(newEpisodes = 0, failedPodcasts = 1),
+            )
+            else -> RefreshUiState.Idle
+        }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, RefreshUiState.Idle)
 
     private val _loaded = MutableStateFlow(false)
     val loaded: StateFlow<Boolean> = _loaded
@@ -116,7 +119,7 @@ class HomeViewModel @Inject constructor(
 
     val subtitle: StateFlow<Subtitle> = combine(
         podcasts.observePodcasts(),
-        _refreshState,
+        refreshState,
     ) { shows, refresh ->
         when (refresh) {
             is RefreshUiState.Done -> if (refresh.summary.skippedMetered) {
@@ -133,26 +136,8 @@ class HomeViewModel @Inject constructor(
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Subtitle.None)
 
-    init {
-        scheduler.schedulePeriodic()
-        viewModelScope.launch {
-            // Let the cached Room rows reach the first frame before starting
-            // any network refresh, so a slow feed cannot hold up the list.
-            _loaded.first { it }
-            val intervalMs = settings.refreshIntervalMinutes.first() * 60_000L
-            val newest = podcasts.observePodcasts().first()
-                .maxOfOrNull { it.lastFetchedAt ?: 0L } ?: 0L
-            if (newest > 0 && clock.millis() - newest > intervalMs) {
-                _refreshState.value = RefreshUiState.Done(refresher.refreshAll())
-            }
-        }
-    }
-
     fun refreshNow() {
-        viewModelScope.launch {
-            _refreshState.value = RefreshUiState.Refreshing
-            _refreshState.value = RefreshUiState.Done(refresher.refreshAll())
-        }
+        viewModelScope.launch { refreshJobs.refreshAll() }
     }
 
     fun togglePlayPause() {

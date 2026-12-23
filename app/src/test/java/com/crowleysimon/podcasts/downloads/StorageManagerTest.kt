@@ -158,7 +158,7 @@ class StorageManagerTest {
         }
         downloads.markQueued("active")
 
-        storage.reconcile()
+        storage.reconcile(activeWorkIds = setOf("active"))
 
         assertTrue(part.exists())
     }

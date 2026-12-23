@@ -54,7 +54,7 @@ class ItunesSearchClient @Inject constructor(
                 .build()
             client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) error("iTunes HTTP ${response.code}")
-                val body = response.body.string()
+                val body = response.body.readCapped(MAX_BODY_BYTES, "iTunes search response")
                 json.decodeFromString<ItunesSearchResponse>(body).results.mapNotNull { it.toResult() }
             }
         }
@@ -72,5 +72,9 @@ class ItunesSearchClient @Inject constructor(
             genre = primaryGenreName,
             country = country,
         )
+    }
+
+    companion object {
+        const val MAX_BODY_BYTES: Long = 2L * 1024 * 1024
     }
 }
