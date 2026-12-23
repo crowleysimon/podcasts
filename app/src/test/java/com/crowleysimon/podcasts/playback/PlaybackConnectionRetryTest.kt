@@ -9,12 +9,14 @@ import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.SettableFuture
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -32,8 +34,8 @@ class PlaybackConnectionRetryTest {
     fun `exhausted retries do not poison a later command`() = kotlinx.coroutines.test.runTest {
         val log = RecordingLog()
         val builds = AtomicInteger()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        val connection = TestConnection(scope, log) {
+        val scope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(testScheduler))
+        val connection = TestConnection(scope, UnconfinedTestDispatcher(testScheduler), log) {
             if (builds.incrementAndGet() <= 3) {
                 Futures.immediateFailedFuture(IllegalStateException("not ready"))
             } else {
@@ -47,14 +49,15 @@ class PlaybackConnectionRetryTest {
         assertEquals(true, withTimeout(5_000) { connection.withController { true } })
         assertEquals(4, builds.get())
         connection.release()
+        scope.cancel()
     }
 
     @Test
     fun `commands arriving while disconnected share one in-flight connection`() = kotlinx.coroutines.test.runTest {
         val builds = AtomicInteger()
         val pending = SettableFuture.create<MediaController>()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        val connection = TestConnection(scope) {
+        val scope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(testScheduler))
+        val connection = TestConnection(scope, UnconfinedTestDispatcher(testScheduler)) {
             builds.incrementAndGet()
             pending
         }
@@ -66,6 +69,7 @@ class PlaybackConnectionRetryTest {
         assertEquals(true, withTimeout(5_000) { second.await() })
         assertEquals(1, builds.get())
         connection.release()
+        scope.cancel()
     }
 
     @Test
@@ -73,8 +77,8 @@ class PlaybackConnectionRetryTest {
         val builds = AtomicInteger()
         val stale = SettableFuture.create<MediaController>()
         val replacement = mockController()
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        val connection = TestConnection(scope) {
+        val scope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(testScheduler))
+        val connection = TestConnection(scope, UnconfinedTestDispatcher(testScheduler)) {
             if (builds.incrementAndGet() == 1) stale
             else Futures.immediateFuture(replacement)
         }
@@ -86,6 +90,7 @@ class PlaybackConnectionRetryTest {
         assertSame(replacement, withTimeout(5_000) { connection.withController { it } })
         assertEquals(2, builds.get())
         connection.release()
+        scope.cancel()
     }
 
     private suspend fun awaitWithTimeout(condition: () -> Boolean) {
@@ -96,9 +101,10 @@ class PlaybackConnectionRetryTest {
 
     private inner class TestConnection(
         scope: CoroutineScope,
+        dispatcher: CoroutineDispatcher,
         log: DiagnosticLog = DiagnosticLog.NoOp,
         private val build: () -> ListenableFuture<MediaController>,
-    ) : PlaybackConnection(context, scope, log, kotlinx.coroutines.test.UnconfinedTestDispatcher()) {
+    ) : PlaybackConnection(context, scope, log, dispatcher) {
         override fun buildController(): ListenableFuture<MediaController> = build()
         override fun controllerIsConnected(controller: MediaController): Boolean = true
         override fun releaseControllerFuture(future: ListenableFuture<MediaController>) = Unit
