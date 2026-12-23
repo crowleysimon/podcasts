@@ -110,6 +110,7 @@
     <!-- Shared actions -->
     <string name="action_share_episode">Share episode</string>
     <string name="action_open_episode_page">Open episode page</string>
+    <string name="action_go_to_podcast">Go to podcast</string>
     <string name="action_open_website">Open website</string>
     <string name="action_share_feed">Share feed URL</string>
     <string name="action_unsubscribe">Unsubscribe</string>

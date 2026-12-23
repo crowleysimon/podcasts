@@ -124,7 +124,13 @@ fun PodcastsRoot(navigator: Navigator, controller: AppController) {
                     controller = controller,
                 )
 
-                Screen.NowPlayingMore -> NowPlayingMoreScreen(onClose = { navigator.pop() })
+                Screen.NowPlayingMore -> NowPlayingMoreScreen(
+                    onClose = { navigator.pop() },
+                    onOpenPodcast = { podcastId ->
+                        navigator.pop()
+                        navigator.push(Screen.Show(podcastId))
+                    },
+                )
 
                 Screen.SpeedPicker -> SpeedPickerScreen(onClose = { navigator.pop() })
 

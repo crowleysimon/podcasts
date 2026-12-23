@@ -550,14 +550,22 @@ class PlaybackService : MediaLibraryService() {
                 if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO) {
                     val skipFirst = skipFirstFor(episodeId)
                     val exoPlayer = player ?: return@launch
-                    if (
-                        episodeId == exoPlayer.currentMediaItem?.mediaId &&
-                        skipFirst > 0 &&
-                        exoPlayer.currentPosition < skipFirst
-                    ) {
-                        statsRecorder?.noteIntroSkip(episodeId, skipFirst - exoPlayer.currentPosition)
-                        suppressNextSeek = true
-                        exoPlayer.seekTo(exoPlayer.currentMediaItemIndex, skipFirst)
+                    if (episodeId == exoPlayer.currentMediaItem?.mediaId) {
+                        val resumeMs = PlaybackRules.resumePositionMs(
+                            positionMs = episode.playbackPositionMs,
+                            durationMs = (episode.durationSeconds ?: 0) * 1000,
+                        )
+                        val targetMs = PlaybackRules.skipIntroTargetMs(resumeMs, skipFirst)
+                        if (exoPlayer.currentPosition < targetMs) {
+                            if (skipFirst > resumeMs) {
+                                statsRecorder?.noteIntroSkip(
+                                    episodeId,
+                                    skipFirst - exoPlayer.currentPosition,
+                                )
+                            }
+                            suppressNextSeek = true
+                            exoPlayer.seekTo(exoPlayer.currentMediaItemIndex, targetMs)
+                        }
                     }
                 }
                 val skipLast = skipLastFor(episodeId)

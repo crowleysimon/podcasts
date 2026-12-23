@@ -26,6 +26,7 @@ import com.crowleysimon.podcasts.R
 @Composable
 fun NowPlayingMoreScreen(
     onClose: () -> Unit,
+    onOpenPodcast: (podcastId: String) -> Unit,
     viewModel: NowPlayingViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
@@ -48,6 +49,7 @@ fun NowPlayingMoreScreen(
                 context.startActivity(Intent(Intent.ACTION_VIEW, link.toUri()))
             }
         },
+        onOpenPodcast = { onOpenPodcast(current.podcastId) },
         onClose = onClose,
     )
 }
@@ -58,6 +60,7 @@ internal fun NowPlayingMoreContent(
     onMarkPlayed: () -> Unit,
     onShare: () -> Unit,
     onOpenPage: () -> Unit,
+    onOpenPodcast: () -> Unit,
     onClose: () -> Unit,
 ) {
     var selected by rememberSaveable { mutableIntStateOf(0) }
@@ -73,6 +76,7 @@ internal fun NowPlayingMoreContent(
         if (episode.link != null) {
             add(MoreAction("page", stringResource(R.string.action_open_episode_page), onOpenPage))
         }
+        add(MoreAction("podcast", stringResource(R.string.action_go_to_podcast), onOpenPodcast))
     }
 
     LaunchedEffect(actions.size) {
