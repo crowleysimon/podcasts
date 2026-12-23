@@ -24,6 +24,7 @@ import com.crowleysimon.podcasts.ui.screens.home.HomeScreen
 import com.crowleysimon.podcasts.ui.screens.home.HomeViewModel
 import com.crowleysimon.podcasts.ui.screens.subscriptions.SubscriptionsScreen
 import com.crowleysimon.podcasts.ui.screens.subscriptions.SubscriptionsViewModel
+import com.crowleysimon.podcasts.work.RefreshCoordinator
 import com.crowleysimon.podcasts.work.RefreshScheduler
 import com.crowleysimon.podcasts.work.RefreshSummary
 import com.crowleysimon.podcasts.work.Refresher
@@ -153,9 +154,14 @@ class MiniPlayerPlacementTest {
         val home = HomeViewModel(
             podcasts = podcasts,
             episodes = episodes,
-            refresher = FakeRefresher(),
-            scheduler = NoopRefreshScheduler(),
-            settings = settings,
+            refreshJobs = RefreshCoordinator(
+                refresher = FakeRefresher(),
+                scheduler = NoopRefreshScheduler(),
+                podcasts = podcasts,
+                settings = settings,
+                clock = clock,
+                scope = scope,
+            ),
             connection = connection,
             coordinator = PlaybackCoordinator(connection, queue, episodes, settings),
             clock = clock,

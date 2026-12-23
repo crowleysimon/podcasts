@@ -113,22 +113,23 @@ class EpisodeRepository @Inject constructor(
                 updatedAt = fetchedAt,
             )
         }
-        changedChapterUrls.forEach { dao.deleteChaptersForEpisode(it) }
-        dao.upsertEpisodes(rows)
-        dao.upsertPodcast(
-            podcast.copy(
-                title = parsed.title,
-                author = parsed.author ?: podcast.author,
-                descriptionHtml = parsed.descriptionHtml ?: podcast.descriptionHtml,
-                imageUrl = parsed.imageUrl ?: podcast.imageUrl,
-                siteUrl = parsed.siteUrl ?: podcast.siteUrl,
-                lastFetchedAt = fetchedAt,
-                lastResult = "success",
-                etag = etag,
-                lastModified = lastModified,
-                errorMessage = null,
-                updatedAt = fetchedAt,
-            ),
+        val updatedPodcast = podcast.copy(
+            title = parsed.title,
+            author = parsed.author ?: podcast.author,
+            descriptionHtml = parsed.descriptionHtml ?: podcast.descriptionHtml,
+            imageUrl = parsed.imageUrl ?: podcast.imageUrl,
+            siteUrl = parsed.siteUrl ?: podcast.siteUrl,
+            lastFetchedAt = fetchedAt,
+            lastResult = "success",
+            etag = etag,
+            lastModified = lastModified,
+            errorMessage = null,
+            updatedAt = fetchedAt,
+        )
+        dao.applyRefresh(
+            podcast = updatedPodcast,
+            episodes = rows,
+            episodeIdsWithChangedChapters = changedChapterUrls,
         )
         return RefreshApplied(newEpisodeIds = newIds)
     }

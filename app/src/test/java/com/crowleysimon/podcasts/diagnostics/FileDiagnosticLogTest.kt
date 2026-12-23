@@ -3,6 +3,7 @@ package com.crowleysimon.podcasts.diagnostics
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import java.io.File
+import java.io.IOException
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneId
@@ -64,6 +65,59 @@ class FileDiagnosticLogTest {
         val text = log.read()
         assertTrue("latest entry must survive rotation", text.contains("entry-7"))
         assertFalse("old entries must be dropped", text.contains("entry-0"))
+    }
+
+    @Test
+    fun `sanitizes credentials signed requests redirects and content uris`() {
+        val log = newLog()
+        log.info(
+            "http",
+            "GET https://alice:secret@private.example/feed.xml?token=feed-secret#private " +
+                "-> https://cdn.example/audio.mp3?X-Amz-Signature=signed-secret&x=1 " +
+                "destination=content://com.android.providers.downloads/secret/42",
+        )
+        log.error(
+            "http",
+            "request failed",
+            IOException("https://user:password@edge.example/redirect?signature=trace-secret"),
+        )
+
+        val stored = File(directory, "podcasts.log").readText()
+
+        assertTrue(stored.contains("https://private.example/feed.xml"))
+        assertTrue(stored.contains("https://cdn.example/audio.mp3"))
+        assertFalse(stored.contains("alice"))
+        assertFalse(stored.contains("secret"))
+        assertFalse(stored.contains("password"))
+        assertFalse(stored.contains("token="))
+        assertFalse(stored.contains("X-Amz-Signature"))
+        assertFalse(stored.contains("content://com.android"))
+    }
+
+    @Test
+    fun `sanitizes malformed urls without throwing or leaking input`() {
+        val log = newLog()
+
+        log.warn("http", "bad=https://user:pw@private.example/%ZZ?signature=do-not-export")
+
+        val text = log.read()
+        assertTrue(text.contains("<redacted-url>"))
+        assertFalse(text.contains("do-not-export"))
+        assertFalse(text.contains("user:pw"))
+    }
+
+    @Test
+    fun `read also redacts legacy unredacted files`() {
+        directory.mkdirs()
+        File(directory, "podcasts.log").writeText(
+            "2026-01-01 INFO [http] https://u:p@old.example/feed?token=legacy-secret\n",
+        )
+
+        val text = newLog().read()
+
+        assertTrue(text.contains("https://old.example/feed"))
+        assertFalse(text.contains("legacy-secret"))
+        assertFalse(text.contains("u:p"))
     }
 
     @Test

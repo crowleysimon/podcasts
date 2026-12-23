@@ -44,6 +44,17 @@ interface PodcastDao {
     @Upsert
     suspend fun upsertPodcast(podcast: PodcastEntity)
 
+    @Transaction
+    suspend fun applyRefresh(
+        podcast: PodcastEntity,
+        episodes: List<EpisodeEntity>,
+        episodeIdsWithChangedChapters: Set<String>,
+    ) {
+        episodeIdsWithChangedChapters.forEach { deleteChaptersForEpisode(it) }
+        upsertEpisodes(episodes)
+        upsertPodcast(podcast)
+    }
+
     @Query("UPDATE podcasts SET deletedAt = :deletedAt, updatedAt = :deletedAt WHERE id = :id")
     suspend fun softDeletePodcast(id: String, deletedAt: Long)
 
@@ -310,6 +321,9 @@ interface PodcastDao {
 
     @Query("SELECT COUNT(*) FROM episodes WHERE downloadState IN ('QUEUED', 'DOWNLOADING')")
     suspend fun activeDownloadCount(): Int
+
+    @Query("SELECT * FROM episodes WHERE downloadState IN ('QUEUED', 'DOWNLOADING')")
+    suspend fun activeDownloads(): List<EpisodeEntity>
 
     @Query("SELECT id FROM episodes WHERE downloadState IN ('QUEUED', 'DOWNLOADING')")
     suspend fun activeDownloadIds(): List<String>

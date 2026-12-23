@@ -13,13 +13,13 @@ import kotlinx.coroutines.CancellationException
 class RefreshWorker @AssistedInject constructor(
     @Assisted appContext: Context,
     @Assisted params: WorkerParameters,
-    private val runner: RefreshRunner,
+    private val coordinator: RefreshCoordinator,
     private val log: DiagnosticLog = DiagnosticLog.NoOp,
 ) : CoroutineWorker(appContext, params) {
     override suspend fun doWork(): Result {
         log.info("refresh", "Refresh worker started (attempt=$runAttemptCount)")
         return try {
-            val summary = runner.refreshAll()
+            val summary = coordinator.refreshAll()
             log.info(
                 "refresh",
                 "Refresh worker succeeded: ${summary.newEpisodes} new, ${summary.failedPodcasts} failed",
