@@ -9,6 +9,7 @@ import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -57,7 +58,7 @@ class RefreshCoordinator @Inject constructor(
     /** Joins an in-flight full refresh instead of queuing another concurrent invocation. */
     suspend fun refreshAll(): RefreshSummary {
         val job = synchronized(lock) {
-            runningJob ?: scope.async {
+            runningJob ?: scope.async(start = CoroutineStart.LAZY) {
                 val id = nextJobId.incrementAndGet()
                 _state.value = RefreshJobState(jobId = id, running = true)
                 try {
@@ -73,7 +74,12 @@ class RefreshCoordinator @Inject constructor(
                 } finally {
                     synchronized(lock) { runningJob = null }
                 }
-            }.also { runningJob = it }
+            }.also {
+                // Publish before starting: an immediately completing refresher can clear
+                // runningJob in finally, and must not then be cached as a completed job.
+                runningJob = it
+                it.start()
+            }
         }
         return job.await()
     }

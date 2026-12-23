@@ -62,7 +62,7 @@ class RefreshCoordinatorTest {
         scope.cancel()
     }
 
-    private fun coordinator(): RefreshCoordinator {
+    private fun coordinator(refresher: Refresher = this.refresher): RefreshCoordinator {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val repository = PodcastRepository(
             database.podcastDao(),
@@ -120,5 +120,27 @@ class RefreshCoordinatorTest {
 
         assertSame(refresh.await(), observedByNewHome.outcome)
         assertEquals(refreshCalls, 1)
+    }
+
+    @Test
+    fun `a later refresh runs again after an immediately completed job`() = scope.runTest {
+        var calls = 0
+        val immediate = object : Refresher {
+            override suspend fun refreshAll(): RefreshSummary {
+                calls++
+                return RefreshSummary(newEpisodes = calls, failedPodcasts = 0)
+            }
+
+            override suspend fun refreshFeed(podcastId: String): RefreshSummary = RefreshSummary(0, 0)
+        }
+        val coordinator = coordinator(immediate)
+
+        val first = coordinator.refreshAll()
+        val second = coordinator.refreshAll()
+
+        assertEquals(2, calls)
+        assertEquals(1, first.newEpisodes)
+        assertEquals(2, second.newEpisodes)
+        assertSame(second, coordinator.state.value.outcome)
     }
 }
