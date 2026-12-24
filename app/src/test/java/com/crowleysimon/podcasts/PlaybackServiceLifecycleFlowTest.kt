@@ -333,6 +333,54 @@ class PlaybackServiceLifecycleFlowTest {
         )
     }
 
+    // ------------------------------------- auto-advance resumes next episode
+
+    @Test
+    fun autoAdvanceResumesTheNextEpisodeFromItsSavedPosition() {
+        val firstTone = writeSilenceWav(context, AUTO_ADVANCE_FIRST_TONE, seconds = 10)
+        val nextTone = writeSilenceWav(context, AUTO_ADVANCE_NEXT_TONE, seconds = 60)
+        runBlocking {
+            val first = stored()!!
+            database.podcastDao().upsertEpisodes(
+                listOf(
+                    first.copy(
+                        durationSeconds = 10L,
+                        playbackPositionMs = 0,
+                        played = false,
+                        playedAt = null,
+                        downloadState = DownloadState.DOWNLOADED.name,
+                        downloadPath = firstTone.absolutePath,
+                        downloadedBytes = firstTone.length(),
+                        downloadTotalBytes = firstTone.length(),
+                    ),
+                    episode(
+                        id = RESUME_NEXT_EPISODE_ID,
+                        title = RESUME_NEXT_EPISODE_TITLE,
+                        podcastId = first.podcastId,
+                        file = nextTone,
+                        durationSeconds = 600L,
+                    ).copy(playbackPositionMs = 50_000L),
+                ),
+            )
+            queue.enqueue(RESUME_NEXT_EPISODE_ID)
+        }
+        startPlaying()
+        check(
+            playbackRule.pumpUntil(timeoutMs = 10_000) {
+                mediaIds() == listOf(EPISODE_ID, RESUME_NEXT_EPISODE_ID)
+            },
+        ) { "the queue was not loaded as [first, next], got ${mediaIds()}" }
+
+        check(
+            playbackRule.pumpUntil(timeoutMs = 3_000) {
+                currentEpisodeId() == RESUME_NEXT_EPISODE_ID && positionMs() >= 45_000
+            },
+        ) {
+            "auto-advance did not resume the next episode near 50 s; " +
+                "current=${currentEpisodeId()} position=${positionMs()} state=${connection.state.value}"
+        }
+    }
+
     // ------------------------------------------- BG-31: onTaskRemoved stop rule
 
     @Test
@@ -379,12 +427,8 @@ class PlaybackServiceLifecycleFlowTest {
     fun smartDownloadLoopEnqueuesTheQualifyingPlayingEpisode() {
         runBlocking { settings.setSmartDownload(true) }
         startPlaying()
-        // Pause so the stream rebuild below cannot lose a live position; the
-        // service's loop reads the player position, not isPlaying.
-        playbackRule.withController(connection) { it.pause() }
-        check(playbackRule.pumpUntil(timeoutMs = 5_000) { !connection.state.value.isPlaying }) {
-            "playback did not pause"
-        }
+        // Keep playback demand active while the stream rebuilds; paused/idle services
+        // must not retain this periodic work.
         playbackRule.settle(100)
         playbackRule.withController(connection) { it.seekTo(45_000) }
         check(playbackRule.pumpUntil(timeoutMs = 5_000) { positionMs() >= 30_000 }) {
@@ -491,6 +535,10 @@ class PlaybackServiceLifecycleFlowTest {
         const val NEXT_TONE = "lifecycle-outro-eoe-next.wav"
         const val NEXT_EPISODE_ID = "lifecycle-next-episode"
         const val NEXT_EPISODE_TITLE = "Lifecycle next episode"
+        const val AUTO_ADVANCE_FIRST_TONE = "lifecycle-auto-advance-first.wav"
+        const val AUTO_ADVANCE_NEXT_TONE = "lifecycle-auto-advance-next.wav"
+        const val RESUME_NEXT_EPISODE_ID = "lifecycle-resume-next"
+        const val RESUME_NEXT_EPISODE_TITLE = "Lifecycle resume next"
         const val OUTRO_PAUSE_MS = 5_000L
         const val POSITION_TOLERANCE_MS = 500L
     }

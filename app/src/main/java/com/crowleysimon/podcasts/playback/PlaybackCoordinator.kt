@@ -3,6 +3,7 @@ package com.crowleysimon.podcasts.playback
 import android.os.Bundle
 import com.crowleysimon.podcasts.data.EpisodeRepository
 import com.crowleysimon.podcasts.data.QueueRepository
+import com.crowleysimon.podcasts.diagnostics.DiagnosticLog
 import com.crowleysimon.podcasts.settings.SettingsStore
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -24,15 +25,23 @@ class PlaybackCoordinator @Inject constructor(
     private val queue: QueueRepository,
     private val episodes: EpisodeRepository,
     private val settings: SettingsStore,
+    private val log: DiagnosticLog = DiagnosticLog.NoOp,
 ) {
     suspend fun playEpisode(episodeId: String) {
         startEpisode(episodeId, startPositionMs = null)
     }
 
     private suspend fun startEpisode(episodeId: String, startPositionMs: Long?) {
-        if (episodes.playableEpisode(episodeId) == null) return
+        if (episodes.playableEpisode(episodeId) == null) {
+            log.warn("playback", "Cannot play episode $episodeId: not playable (missing or non-HTTPS audio)")
+            return
+        }
+        log.info(
+            "playback",
+            "Starting episode $episodeId (position=${startPositionMs ?: "resume"})",
+        )
         queue.playNow(episodeId)
-        connection.sendCustomCommand(
+        val delivered = connection.sendCustomCommand(
             PlaybackService.ACTION_PLAY_EPISODE,
             Bundle().apply {
                 putString(PlaybackService.KEY_PLAY_EPISODE_ID, episodeId)
@@ -41,6 +50,9 @@ class PlaybackCoordinator @Inject constructor(
                 }
             },
         )
+        if (!delivered) {
+            log.warn("playback", "Play command for episode $episodeId not delivered: playback service not connected")
+        }
     }
 
     suspend fun playNext(episodeId: String) {
@@ -60,12 +72,19 @@ class PlaybackCoordinator @Inject constructor(
     suspend fun jumpTo(episodeId: String) = startEpisode(episodeId, startPositionMs = null)
 
     suspend fun togglePlayPause() {
-        connection.withController { controller ->
-            if (controller.isPlaying) controller.pause() else controller.play()
+        val handled = connection.withController { controller ->
+            val playing = controller.isPlaying
+            log.info("playback", if (playing) "Pausing playback" else "Resuming playback")
+            if (playing) controller.pause() else controller.play()
+            true
+        }
+        if (handled == null) {
+            log.warn("playback", "Play/pause ignored: playback controller not connected")
         }
     }
 
     suspend fun seekBy(deltaMs: Long) {
+        log.info("playback", "Seek by ${deltaMs}ms")
         connection.withController { controller ->
             controller.seekTo(
                 seekTarget(
@@ -79,9 +98,8 @@ class PlaybackCoordinator @Inject constructor(
 
     suspend fun seekToChapter(episodeId: String, startMs: Long) {
         if (connection.currentMediaItemId() == episodeId) {
-            connection.withController { controller ->
-                controller.seekTo(controller.currentMediaItemIndex, startMs)
-            }
+            log.info("playback", "Seeking episode $episodeId to chapter at ${startMs}ms")
+            connection.seekToCurrentItem(startMs)
         } else {
             startEpisode(episodeId, startPositionMs = startMs)
         }
@@ -119,15 +137,22 @@ class PlaybackCoordinator @Inject constructor(
     suspend fun onCallPressed() {
         val state = connection.state.value
         if (state.currentEpisodeId != null) {
+            log.info("playback", "Call key: toggling current episode ${state.currentEpisodeId}")
             togglePlayPause()
             return
         }
         val resume = episodes.observeContinueListening(1).firstOrNull()?.firstOrNull()
         if (resume != null) {
+            log.info("playback", "Call key: resuming episode ${resume.episode.id}")
             playEpisode(resume.episode.id)
             return
         }
         val head = queue.queueEntries().firstOrNull()
-        if (head != null) playEpisode(head.episodeId)
+        if (head != null) {
+            log.info("playback", "Call key: playing queue head ${head.episodeId}")
+            playEpisode(head.episodeId)
+        } else {
+            log.info("playback", "Call key: nothing to play")
+        }
     }
 }

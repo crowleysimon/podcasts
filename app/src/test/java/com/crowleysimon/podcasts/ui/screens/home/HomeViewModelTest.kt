@@ -17,6 +17,7 @@ import com.crowleysimon.podcasts.playback.PlaybackCoordinator
 import com.crowleysimon.podcasts.playback.PlayerState
 import com.crowleysimon.podcasts.settings.SettingsStore
 import com.crowleysimon.podcasts.testing.MainDispatcherRule
+import com.crowleysimon.podcasts.work.RefreshCoordinator
 import com.crowleysimon.podcasts.work.RefreshScheduler
 import com.crowleysimon.podcasts.work.RefreshSummary
 import com.crowleysimon.podcasts.work.Refresher
@@ -31,12 +32,14 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -123,9 +126,14 @@ class HomeViewModelTest {
     ): HomeViewModel = HomeViewModel(
         podcasts = podcasts,
         episodes = episodes,
-        refresher = FakeRefresher(),
-        scheduler = FakeScheduler(),
-        settings = settings,
+        refreshJobs = RefreshCoordinator(
+            refresher = FakeRefresher(),
+            scheduler = FakeScheduler(),
+            podcasts = podcasts,
+            settings = settings,
+            clock = clock,
+            scope = scope,
+        ),
         connection = connection,
         coordinator = PlaybackCoordinator(connection, queue, episodes, settings),
         clock = clock,
@@ -222,6 +230,60 @@ class HomeViewModelTest {
     }
 
     @Test
+    fun `new releases shows more than ten episodes and caps each show at ten`() = runTest {
+        val showA = podcasts.addPodcast("Show A", "https://a.example/feed", null, null, null, null)
+        val showB = podcasts.addPodcast("Show B", "https://b.example/feed", null, null, null, null)
+        for (i in 1..12) {
+            seedEpisodeOn(showA, "a$i", 100L + i)
+        }
+        for (i in 1..5) {
+            seedEpisodeOn(showB, "b$i", 200L + i)
+        }
+
+        val content = viewModel().content.first()
+
+        assertEquals(15, content.newReleases.size)
+        assertEquals("b5", content.newReleases.first().episode.id)
+        assertFalse(content.newReleases.any { it.episode.id == "a1" || it.episode.id == "a2" })
+    }
+
+    private suspend fun seedEpisodeOn(podcastId: String, id: String, publishedAt: Long) {
+        database.podcastDao().upsertEpisodes(
+            listOf(
+                EpisodeEntity(
+                    id = id,
+                    podcastId = podcastId,
+                    guid = id,
+                    title = "Episode $id",
+                    descriptionHtml = null,
+                    link = null,
+                    audioUrl = "https://example.com/$id.mp3",
+                    audioLengthBytes = null,
+                    audioMimeType = null,
+                    durationSeconds = 1_800,
+                    publishedAt = publishedAt,
+                    imageUrl = null,
+                    seasonNumber = null,
+                    episodeNumber = null,
+                    chaptersUrl = null,
+                    played = false,
+                    playedAt = null,
+                    playbackPositionMs = 0,
+                    lastPlayedAt = null,
+                    speedOverride = null,
+                    downloadState = DownloadState.NONE.name,
+                    downloadPath = null,
+                    downloadedBytes = 0,
+                    downloadTotalBytes = null,
+                    downloadError = null,
+                    firstSeenAt = publishedAt,
+                    updatedAt = publishedAt,
+                ),
+            ),
+        )
+    }
+
+    @Test
     fun `completing an episode removes it from new releases`() = runTest {
         seedEpisode("e1", positionMs = 0)
         val vm = viewModel()
@@ -282,9 +344,14 @@ class HomeViewModelTest {
         val vm = HomeViewModel(
             podcasts = podcasts,
             episodes = episodes,
-            refresher = refresher,
-            scheduler = FakeScheduler(),
-            settings = settings,
+            refreshJobs = RefreshCoordinator(
+                refresher = refresher,
+                scheduler = FakeScheduler(),
+                podcasts = podcasts,
+                settings = settings,
+                clock = clock,
+                scope = scope,
+            ),
             connection = connection,
             coordinator = PlaybackCoordinator(connection, queue, episodes, settings),
             clock = clock,
@@ -292,8 +359,13 @@ class HomeViewModelTest {
 
         vm.refreshNow()
 
+        // RefreshCoordinator deliberately executes on the injected application scope.
+        // Wait for its StateFlow instead of racing this test's Dispatchers.IO worker.
+        val state = withTimeout(5_000) {
+            vm.refreshState.filterIsInstance<RefreshUiState.Done>().first()
+        }
         assertEquals(1, refresher.calls)
-        assertEquals(RefreshUiState.Done(RefreshSummary(4, 0)), vm.refreshState.value)
+        assertEquals(RefreshUiState.Done(RefreshSummary(4, 0)), state)
     }
 
     @Test

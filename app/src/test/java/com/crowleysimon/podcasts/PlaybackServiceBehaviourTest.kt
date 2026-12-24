@@ -20,6 +20,7 @@ import com.crowleysimon.podcasts.data.EpisodeEntity
 import com.crowleysimon.podcasts.data.PodcastRepository
 import com.crowleysimon.podcasts.data.PodcastsDatabase
 import com.crowleysimon.podcasts.data.QueueRepository
+import com.crowleysimon.podcasts.diagnostics.DiagnosticLog
 import com.crowleysimon.podcasts.playback.PlaybackConnection
 import com.crowleysimon.podcasts.settings.SettingsStore
 import com.crowleysimon.podcasts.settings.ThemeMode
@@ -101,6 +102,9 @@ class PlaybackServiceBehaviourTest {
 
     @Inject
     lateinit var settings: SettingsStore
+
+    @Inject
+    lateinit var log: DiagnosticLog
 
     private val context: Context = ApplicationProvider.getApplicationContext()
     private val playbackScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -228,6 +232,15 @@ class PlaybackServiceBehaviourTest {
         check(playbackRule.pumpUntil(timeoutMs = 5_000) { positionMs() > 0 }) {
             "the position did not advance, so nothing was really playing"
         }
+        val diagnostics = log.read()
+        assertTrue(
+            "the playback service must record the started episode:\n$diagnostics",
+            diagnostics.contains("PlaybackService starting episode=$EPISODE_ID"),
+        )
+        assertTrue(
+            "the playback service must record the playing transition:\n$diagnostics",
+            diagnostics.contains("PlaybackService isPlaying=true"),
+        )
 
         // The same state is on screen, not just in the controller: the episode
         // screen's first row relabels itself to Pause from playerState.isPlaying.

@@ -1,5 +1,6 @@
 package com.crowleysimon.podcasts.feed
 
+import com.crowleysimon.podcasts.diagnostics.DiagnosticLog
 import com.crowleysimon.podcasts.network.FeedFetcher
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -12,6 +13,7 @@ data class DiscoveredFeed(val feedUrl: String, val parsed: ParsedPodcast)
 class FeedDiscovery @Inject constructor(
     private val fetcher: FeedFetcher,
     private val parser: FeedParser,
+    private val log: DiagnosticLog = DiagnosticLog.NoOp,
 ) {
     suspend fun discover(url: String): DiscoveredFeed? {
         val direct = fetchAndParseOrNull(url)
@@ -28,6 +30,7 @@ class FeedDiscovery @Inject constructor(
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (throwable: Throwable) {
+            log.error("discovery", "Feed discovery failed for $url", throwable)
             null
         }
 
@@ -37,6 +40,7 @@ class FeedDiscovery @Inject constructor(
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (throwable: Throwable) {
+            log.error("discovery", "Page fetch failed for $url", throwable)
             null
         }
 

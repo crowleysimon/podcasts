@@ -108,11 +108,14 @@ class OpmlViewModelTest {
         database.close()
     }
 
-    private fun viewModel(): OpmlViewModel = OpmlViewModel(
+    private fun viewModel(
+        log: com.crowleysimon.podcasts.diagnostics.DiagnosticLog = com.crowleysimon.podcasts.diagnostics.DiagnosticLog.NoOp,
+    ): OpmlViewModel = OpmlViewModel(
         importer = importer,
         exporter = OpmlExporter(podcasts),
         scheduler = scheduler,
         refresher = FakeRefresher(),
+        log = log,
     ).also { viewModels += it }
 
     @Test
@@ -174,7 +177,8 @@ class OpmlViewModelTest {
     @Test
     fun `a repository failure during retry is surfaced`() = runTest {
         val file = File(context.cacheDir, "failure.opml").apply { writeText(opml) }
-        val vm = viewModel()
+        val log = com.crowleysimon.podcasts.testing.RecordingLog()
+        val vm = viewModel(log)
         vm.import(context.contentResolver, Uri.fromFile(file))
         val failed = vm.failedFeeds.first { it.isNotEmpty() }.single()
 
@@ -185,6 +189,9 @@ class OpmlViewModelTest {
         assertEquals("Retry failed", status)
         assertEquals(false, vm.statusOk.value)
         assertTrue(vm.failedFeeds.value.contains(failed))
+        val text = log.read()
+        assertTrue("failed feed missing from:\n$text", text.contains("Insecure"))
+        assertTrue("cause missing from:\n$text", text.contains("podcasts"))
     }
 
     @Test

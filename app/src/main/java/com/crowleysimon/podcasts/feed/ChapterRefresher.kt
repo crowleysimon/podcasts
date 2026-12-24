@@ -2,6 +2,7 @@ package com.crowleysimon.podcasts.feed
 
 import com.crowleysimon.podcasts.data.ChapterRepository
 import com.crowleysimon.podcasts.data.EpisodeRepository
+import com.crowleysimon.podcasts.diagnostics.DiagnosticLog
 import java.time.Clock
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -13,6 +14,7 @@ class ChapterRefresher @Inject constructor(
     private val chapters: ChapterRepository,
     private val client: ChaptersClient,
     private val clock: Clock,
+    private val log: DiagnosticLog = DiagnosticLog.NoOp,
 ) {
     suspend fun refreshPending(): Int {
         val pending = chapters.pendingEpisodeIds(
@@ -27,6 +29,7 @@ class ChapterRefresher @Inject constructor(
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (throwable: Throwable) {
+                log.error("chapters", "Chapters fetch failed for episode $episodeId ($url)", throwable)
                 continue
             }
             chapters.replace(episodeId, parsed, source = CHAPTER_SOURCE)

@@ -44,6 +44,17 @@ interface PodcastDao {
     @Upsert
     suspend fun upsertPodcast(podcast: PodcastEntity)
 
+    @Transaction
+    suspend fun applyRefresh(
+        podcast: PodcastEntity,
+        episodes: List<EpisodeEntity>,
+        episodeIdsWithChangedChapters: Set<String>,
+    ) {
+        episodeIdsWithChangedChapters.forEach { deleteChaptersForEpisode(it) }
+        upsertEpisodes(episodes)
+        upsertPodcast(podcast)
+    }
+
     @Query("UPDATE podcasts SET deletedAt = :deletedAt, updatedAt = :deletedAt WHERE id = :id")
     suspend fun softDeletePodcast(id: String, deletedAt: Long)
 
@@ -109,6 +120,37 @@ interface PodcastDao {
         """,
     )
     fun observeLatestEpisodes(limit: Int): Flow<List<EpisodeListItem>>
+
+    @Query(
+        """
+        SELECT e.*, p.title AS podcastTitle, p.imageUrl AS podcastImageUrl,
+            (q.id IS NOT NULL) AS queued
+        FROM episodes e
+        JOIN podcasts p ON p.id = e.podcastId
+        LEFT JOIN queue_items q ON q.episodeId = e.id
+        WHERE p.deletedAt IS NULL
+          AND e.played = 0
+          AND e.id IN (
+              SELECT ranked.id FROM (
+                  SELECT e2.id AS id,
+                      ROW_NUMBER() OVER (
+                          PARTITION BY e2.podcastId
+                          ORDER BY COALESCE(e2.publishedAt, e2.firstSeenAt) DESC,
+                              e2.firstSeenAt DESC,
+                              e2.id DESC
+                      ) AS showRank
+                  FROM episodes e2
+                  JOIN podcasts p2 ON p2.id = e2.podcastId
+                  WHERE p2.deletedAt IS NULL
+                    AND e2.played = 0
+              ) ranked
+              WHERE ranked.showRank <= :perPodcastLimit
+          )
+        ORDER BY COALESCE(e.publishedAt, e.firstSeenAt) DESC, e.firstSeenAt DESC, e.id DESC
+        LIMIT :limit
+        """,
+    )
+    fun observeNewReleases(limit: Int, perPodcastLimit: Int): Flow<List<EpisodeListItem>>
 
     @Query(
         """
@@ -279,6 +321,9 @@ interface PodcastDao {
 
     @Query("SELECT COUNT(*) FROM episodes WHERE downloadState IN ('QUEUED', 'DOWNLOADING')")
     suspend fun activeDownloadCount(): Int
+
+    @Query("SELECT * FROM episodes WHERE downloadState IN ('QUEUED', 'DOWNLOADING')")
+    suspend fun activeDownloads(): List<EpisodeEntity>
 
     @Query("SELECT id FROM episodes WHERE downloadState IN ('QUEUED', 'DOWNLOADING')")
     suspend fun activeDownloadIds(): List<String>

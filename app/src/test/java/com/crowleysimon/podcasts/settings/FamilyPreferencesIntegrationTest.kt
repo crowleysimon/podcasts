@@ -121,6 +121,14 @@ class FamilyPreferencesIntegrationTest {
             imageLoader = ImageLoader.Builder(context).build(),
             scheduler = NoOpScheduler(),
             permission = GrantedPermission(),
+            diagnostics = com.crowleysimon.podcasts.testing.testDiagnosticsExporter(
+                context,
+                database,
+                store,
+                clock,
+                scope,
+            ),
+            clock = clock,
         )
         try {
             // Follows family provider when no local override is saved.

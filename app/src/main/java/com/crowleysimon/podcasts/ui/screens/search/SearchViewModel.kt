@@ -6,6 +6,7 @@ import com.crowleysimon.podcasts.data.EpisodeListItem
 import com.crowleysimon.podcasts.data.EpisodeRepository
 import com.crowleysimon.podcasts.data.PodcastEntity
 import com.crowleysimon.podcasts.data.PodcastRepository
+import com.crowleysimon.podcasts.diagnostics.DiagnosticLog
 import com.crowleysimon.podcasts.network.FeedUrl
 import com.crowleysimon.podcasts.network.PodcastSearchClient
 import com.crowleysimon.podcasts.network.PodcastSearchResult
@@ -48,6 +49,7 @@ class SearchViewModel @Inject constructor(
     private val episodes: EpisodeRepository,
     private val searchClient: PodcastSearchClient,
     private val clock: Clock,
+    private val log: DiagnosticLog = DiagnosticLog.NoOp,
 ) : ViewModel() {
     /** Ticks so relative times age on screen; the clock is the injected one. */
     val now: StateFlow<Long> = nowTicker(clock, intervalMs = 60_000L)
@@ -132,6 +134,7 @@ class SearchViewModel @Inject constructor(
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (throwable: Throwable) {
+                log.error("search", "Search failed for query \"$term\"", throwable)
                 _itunes.value = emptyList()
                 _error.value = true
             } finally {

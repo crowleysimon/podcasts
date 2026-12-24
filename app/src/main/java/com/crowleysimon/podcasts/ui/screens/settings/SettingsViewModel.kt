@@ -1,9 +1,13 @@
 package com.crowleysimon.podcasts.ui.screens.settings
 
+import android.content.ContentResolver
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import coil3.ImageLoader
 import com.crowleysimon.podcasts.data.DownloadRepository
+import com.crowleysimon.podcasts.diagnostics.DiagnosticLog
+import com.crowleysimon.podcasts.diagnostics.DiagnosticsExporter
 import com.crowleysimon.podcasts.notifications.NotificationPermission
 import com.crowleysimon.podcasts.playback.PLAYBACK_SPEED_PRESETS
 import com.crowleysimon.podcasts.settings.HintBarStyle
@@ -11,6 +15,9 @@ import com.crowleysimon.podcasts.settings.SettingsStore
 import com.crowleysimon.podcasts.settings.ThemeMode
 import com.crowleysimon.podcasts.work.RefreshScheduler
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.time.Clock
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,6 +35,9 @@ class SettingsViewModel @Inject constructor(
     private val imageLoader: ImageLoader,
     private val scheduler: RefreshScheduler,
     private val permission: NotificationPermission,
+    private val diagnostics: DiagnosticsExporter,
+    private val log: DiagnosticLog = DiagnosticLog.NoOp,
+    private val clock: Clock,
 ) : ViewModel() {
     private val systemPermissionGranted = MutableStateFlow(permission.isGranted())
 
@@ -97,6 +107,9 @@ class SettingsViewModel @Inject constructor(
 
     private val _status = MutableStateFlow<String?>(null)
     val status: StateFlow<String?> = _status
+
+    private val _statusOk = MutableStateFlow(true)
+    val statusOk: StateFlow<Boolean> = _statusOk
 
     init {
         refreshCacheSize()
@@ -264,11 +277,43 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    fun suggestedLogFileName(): String =
+        "podcasts-logs-${LOG_FILE_TIME.format(clock.instant().atZone(clock.zone))}.txt"
+
+    fun exportLogs(resolver: ContentResolver, uri: Uri) {
+        clearStatus()
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val report = diagnostics.generate()
+                    val stream = resolver.openOutputStream(uri)
+                        ?: error("Could not open output")
+                    stream.bufferedWriter(Charsets.UTF_8).use { it.write(report) }
+                    report.length
+                }
+            }
+            result
+                .onSuccess { chars ->
+                    log.info("diagnostics", "Exported logs (${chars} chars) to $uri")
+                    _statusOk.value = true
+                    _status.value = "Logs exported"
+                }
+                .onFailure { throwable ->
+                    log.error("diagnostics", "Failed to export logs to $uri", throwable)
+                    _statusOk.value = false
+                    _status.value = "Export failed"
+                }
+        }
+    }
+
     private fun clearStatus() {
         _status.value = null
+        _statusOk.value = true
     }
 
     private companion object {
         val SKIP_VALUES = listOf(5, 10, 15, 30, 45, 60)
+        val LOG_FILE_TIME: DateTimeFormatter =
+            DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss", Locale.US)
     }
 }

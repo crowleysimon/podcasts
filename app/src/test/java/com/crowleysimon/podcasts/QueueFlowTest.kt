@@ -10,6 +10,7 @@ import com.crowleysimon.podcasts.data.EpisodeEntity
 import com.crowleysimon.podcasts.data.PodcastRepository
 import com.crowleysimon.podcasts.data.PodcastsDatabase
 import com.crowleysimon.podcasts.data.QueueRepository
+import com.crowleysimon.podcasts.testing.PlaybackServiceRule
 import com.crowleysimon.podcasts.testing.dispatchKey
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
@@ -34,6 +35,9 @@ class QueueFlowTest {
     @get:Rule(order = 1)
     val composeRule = createAndroidComposeRule<MainActivity>()
 
+    @get:Rule(order = 2)
+    val playbackRule = PlaybackServiceRule()
+
     @Inject
     lateinit var podcasts: PodcastRepository
 
@@ -46,6 +50,10 @@ class QueueFlowTest {
     @Before
     fun setUp() {
         hiltRule.inject()
+        // Queue actions now connect on demand. Give Robolectric the same explicit
+        // service binder used by the other real-controller tests, rather than
+        // racing its implicit bind/stop handling between a click and looper idle.
+        playbackRule.registerService()
         runBlocking {
             database.clearAllTables()
             val podcastId = podcasts.addPodcast("Show", "https://example.com/feed", null, null, null, null)

@@ -615,6 +615,36 @@ class RouteSurfaceFlowTest {
     }
 
     @Test
+    fun theEpisodeOptionsGoToPodcastRowOpensTheShowScreen() {
+        startPlaybackFromTheEpisodeScreen()
+
+        more()
+        check(playbackRule.pumpUntil(timeoutMs = 10_000) { anyNodeWith("Episode options") }) {
+            "Episode options did not open; tree=\n" +
+                runCatching { composeRule.onRoot().printToString() }.getOrDefault("<none>")
+        }
+        check(playbackRule.pumpUntil(timeoutMs = 5_000) { anyNodeWith("4 Go to podcast") }) {
+            "Episode options did not offer Go to podcast; tree=\n" +
+                runCatching { composeRule.onRoot().printToString() }.getOrDefault("<none>")
+        }
+
+        composeRule.onNodeWithText("4 Go to podcast").performClick()
+
+        check(
+            playbackRule.pumpUntil(timeoutMs = 10_000) {
+                anyNodeWith(SHOW_TITLE) && anyNodeWith("Filter: All")
+            },
+        ) {
+            "Go to podcast did not open the show screen; tree=\n" +
+                runCatching { composeRule.onRoot().printToString() }.getOrDefault("<none>")
+        }
+        assertTrue(
+            "the episode options screen must close when opening the show",
+            !anyNodeWith("Episode options"),
+        )
+    }
+
+    @Test
     fun thePlayerRoutesToTheChaptersScreenForThePlayingEpisode() {
         startPlaybackFromTheEpisodeScreen()
 

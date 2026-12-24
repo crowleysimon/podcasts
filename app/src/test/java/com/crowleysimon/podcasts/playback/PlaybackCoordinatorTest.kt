@@ -3,6 +3,7 @@ package com.crowleysimon.podcasts.playback
 import android.content.Context
 import android.os.Bundle
 import androidx.media3.common.C
+import androidx.media3.session.MediaController
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.crowleysimon.podcasts.data.DownloadState
@@ -11,7 +12,9 @@ import com.crowleysimon.podcasts.data.EpisodeRepository
 import com.crowleysimon.podcasts.data.PodcastRepository
 import com.crowleysimon.podcasts.data.PodcastsDatabase
 import com.crowleysimon.podcasts.data.QueueRepository
+import com.crowleysimon.podcasts.diagnostics.DiagnosticLog
 import com.crowleysimon.podcasts.settings.SettingsStore
+import com.crowleysimon.podcasts.testing.RecordingLog
 import com.crowleysimon.podcasts.testing.testSettingsStore
 import java.time.Clock
 import java.time.Instant
@@ -30,6 +33,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mockito.Mockito.RETURNS_DEEP_STUBS
+import org.mockito.Mockito.mock
 import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
@@ -46,12 +51,22 @@ class PlaybackCoordinatorTest {
         scope: CoroutineScope,
         initial: PlayerState = PlayerState.Empty,
     ) : PlaybackConnection(context, scope) {
+
         private val fake = MutableStateFlow(initial)
         override val state: StateFlow<PlayerState> = fake
         var controllerMediaItemId: String? = null
         val commands = mutableListOf<Pair<String, Bundle>>()
 
+        override suspend fun <T> withController(block: suspend (MediaController) -> T): T? =
+            block(mock(MediaController::class.java, RETURNS_DEEP_STUBS))
+
         override suspend fun currentMediaItemId(): String? = controllerMediaItemId
+
+        var chapterSeek: Pair<String, Long>? = null
+        internal override suspend fun seekToCurrentItem(positionMs: Long): Boolean {
+            chapterSeek = checkNotNull(controllerMediaItemId) to positionMs
+            return true
+        }
 
         override suspend fun sendCustomCommand(action: String, args: Bundle): Boolean {
             commands += action to args
@@ -114,13 +129,17 @@ class PlaybackCoordinatorTest {
         )
     }
 
-    private fun coordinator(connection: PlaybackConnection): PlaybackCoordinator {
+    private fun coordinator(
+        connection: PlaybackConnection,
+        log: DiagnosticLog = DiagnosticLog.NoOp,
+    ): PlaybackCoordinator {
         val context = ApplicationProvider.getApplicationContext<Context>()
         return PlaybackCoordinator(
             connection = connection,
             queue = queue,
             episodes = episodes,
             settings = testSettingsStore(context, scope),
+            log = log,
         )
     }
 
@@ -138,6 +157,41 @@ class PlaybackCoordinatorTest {
         val (action, args) = connection.commands.single()
         assertEquals(PlaybackService.ACTION_PLAY_EPISODE, action)
         assertEquals("e1", args.getString(PlaybackService.KEY_PLAY_EPISODE_ID))
+    }
+
+    @Test
+    fun `playEpisode logs the start and a command that the service did not receive`() = runTest {
+        seedEpisode("e1", "https://example.com/e1.mp3")
+        val log = RecordingLog()
+        val connection = object : PlaybackConnection(
+            ApplicationProvider.getApplicationContext(),
+            scope,
+        ) {
+            override val state: StateFlow<PlayerState> = MutableStateFlow(PlayerState.Empty)
+            override suspend fun sendCustomCommand(action: String, args: Bundle): Boolean = false
+        }
+
+        coordinator(connection, log).playEpisode("e1")
+
+        val text = log.read()
+        assertTrue("start not logged:\n$text", text.contains("Starting episode e1"))
+        assertTrue("undelivered command not logged:\n$text", text.contains("not delivered"))
+    }
+
+    @Test
+    fun `playEpisode logs when an episode is not playable`() = runTest {
+        seedEpisode("e2", "http://example.com/e2.mp3")
+        val log = RecordingLog()
+        val connection = RecordingConnection(
+            ApplicationProvider.getApplicationContext(),
+            scope,
+        )
+
+        coordinator(connection, log).playEpisode("e2")
+
+        val text = log.read()
+        assertTrue("unplayable episode not logged:\n$text", text.contains("e2"))
+        assertTrue("reason not logged:\n$text", text.contains("not playable"))
     }
 
     @Test
@@ -207,6 +261,7 @@ class PlaybackCoordinatorTest {
         coordinator(connection).seekToChapter("e1", 300_000)
 
         assertTrue(connection.commands.isEmpty())
+        assertEquals("e1" to 300_000L, connection.chapterSeek)
         assertEquals(listOf("e1"), queue.queueEntries().map { it.episodeId })
     }
 

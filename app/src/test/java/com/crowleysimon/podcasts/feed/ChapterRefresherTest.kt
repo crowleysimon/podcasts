@@ -10,6 +10,7 @@ import com.crowleysimon.podcasts.data.EpisodeRepository
 import com.crowleysimon.podcasts.data.ParsedChapter
 import com.crowleysimon.podcasts.data.PodcastRepository
 import com.crowleysimon.podcasts.data.PodcastsDatabase
+import com.crowleysimon.podcasts.testing.RecordingLog
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneId
@@ -20,6 +21,7 @@ import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -171,6 +173,22 @@ class ChapterRefresherTest {
         assertEquals(0, refresher.refreshPending())
         assertEquals(10, client.requested.size)
         assertEquals(0, chapters.observeChapters("e0").first().size)
+    }
+
+    @Test
+    fun `a failing chapters fetch is logged with episode and url`() = runTest {
+        seedEpisode("e1", "https://example.com/1.json")
+        val log = RecordingLog()
+        val client = object : ChaptersClient {
+            override suspend fun fetch(url: String): List<ParsedChapter> = error("boom")
+        }
+
+        ChapterRefresher(episodes, chapters, client, clock, log).refreshPending()
+
+        val text = log.read()
+        assertTrue("episode missing from:\n$text", text.contains("e1"))
+        assertTrue("url missing from:\n$text", text.contains("https://example.com/1.json"))
+        assertTrue("cause missing from:\n$text", text.contains("boom"))
     }
 
     @Test

@@ -62,6 +62,8 @@ class NowPlayingMoreScreenTest {
     private lateinit var podcasts: PodcastRepository
     private lateinit var episodes: EpisodeRepository
     private lateinit var settings: SettingsStore
+    private var podcastId: String = ""
+    private val openedPodcasts = mutableListOf<String>()
 
     private val clock = Clock.fixed(Instant.parse("2026-09-13T10:00:00Z"), ZoneId.of("UTC"))
 
@@ -108,6 +110,7 @@ class NowPlayingMoreScreenTest {
     private fun seedEpisode(played: Boolean = false, link: String? = "https://example.com/e1") {
         runBlocking {
             val podcastId = podcasts.addPodcast("Show", "https://example.com/feed", null, null, null, null)
+            this@NowPlayingMoreScreenTest.podcastId = podcastId
             database.podcastDao().upsertEpisodes(
                 listOf(
                     EpisodeEntity(
@@ -164,7 +167,11 @@ class NowPlayingMoreScreenTest {
             settings = settings,
         ).also { viewModels += it }
         composeRule.setContent {
-            NowPlayingMoreScreen(onClose = { closed++ }, viewModel = viewModel)
+            NowPlayingMoreScreen(
+                onClose = { closed++ },
+                onOpenPodcast = { openedPodcasts += it },
+                viewModel = viewModel,
+            )
         }
     }
 
@@ -186,7 +193,7 @@ class NowPlayingMoreScreenTest {
     }
 
     @Test
-    fun `the three actions are numbered with the page row last`() {
+    fun `the episode actions are numbered with go to podcast last`() {
         seedEpisode()
         showScreen()
 
@@ -196,6 +203,21 @@ class NowPlayingMoreScreenTest {
         )
         composeRule.onNodeWithText("2 " + str(R.string.action_share_episode)).assertIsDisplayed()
         composeRule.onNodeWithText("3 " + str(R.string.action_open_episode_page)).assertIsDisplayed()
+        composeRule.onNodeWithText("4 " + str(R.string.action_go_to_podcast)).assertIsDisplayed()
+    }
+
+    @Test
+    fun `go to podcast passes the episode's podcast`() {
+        seedEpisode()
+        showScreen()
+        composeRule.waitUntilExactlyOneExists(
+            hasText("4 " + str(R.string.action_go_to_podcast)),
+            timeoutMillis = 5_000,
+        )
+
+        composeRule.onNodeWithText("4 " + str(R.string.action_go_to_podcast)).performClick()
+
+        assertEquals(listOf(podcastId), openedPodcasts)
     }
 
     @Test

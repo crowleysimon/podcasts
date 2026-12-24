@@ -22,6 +22,7 @@ Podcasts brings a calm, offline-capable podcast player to compact Android keypad
 - **Downloads** — per-show auto-download, smart download (downloads the episode after 30 s of listening and hands off from streaming once ready), storage cap, Wi-Fi-only setting, and automatic cleanup of played downloads.
 - **Background playback & Android Auto** — Media3 foreground `PlaybackService` with lock-screen/notification controls and Android Auto / Automotive OS browse support.
 - **Home & Stats** — In progress and New releases lists on Home, raw listening stats (time listened and time saved by speed, trimmed silence, and skipped intros/outros), and settings for theme and hint-bar style (following shared Panel preferences unless overridden locally, with **Follow family** reset).
+- **Diagnostics** — Settings → **Export logs** writes a plain-text report with device/app state, per-show refresh errors, failed downloads, queue, and recent playback/refresh/download events. The log stays on-device until you export it.
 
 ## Keypad controls
 
@@ -37,11 +38,12 @@ Podcasts brings a calm, offline-capable podcast player to compact Android keypad
 ## Privacy & permissions
 
 - **No accounts, no analytics, and no tracking.**
+- **Local diagnostic log.** A bounded event log (app start, playback, feed refresh, downloads, search, and errors) is kept in app-private storage and only leaves the device when you explicitly export it from Settings → Export logs.
 - **Permissions & outbound network requests.** `app/src/main/AndroidManifest.xml` declares `INTERNET`, `POST_NOTIFICATIONS`, `RECEIVE_BOOT_COMPLETED`, `WAKE_LOCK`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK`, and `FOREGROUND_SERVICE_DATA_SYNC` (`ACCESS_NETWORK_STATE` is merged transitively). Outbound requests go over HTTPS (`android:usesCleartextTraffic="false"`, cross-scheme redirects rejected) to:
   - Apple's iTunes Search API (`https://itunes.apple.com/search`) when you search for podcasts;
   - user-subscribed RSS/Atom feeds, Podcasting 2.0 chapter URLs, episode audio streams and downloads, and show/episode artwork;
   - optional release crash reporting when configured.
-- **On-device storage & backup exclusions.** `android:allowBackup="true"` is configured with `backup_rules.xml` and `data_extraction_rules.xml` excluding the Room database (subscriptions, playback positions, queue, listening history) from cloud backup while keeping it in local device transfer, and excluding `downloads/` from both. Show notes are sanitised before display.
+- **On-device storage & backup exclusions.** `android:allowBackup="true"` is configured with `backup_rules.xml` and `data_extraction_rules.xml` excluding the Room database (subscriptions, playback positions, queue, listening history) from cloud backup while keeping it in local device transfer, and excluding `downloads/` and diagnostic logs (`diagnostics/`) from both. Show notes are sanitised before display.
 - **Optional release crash reporting.** Release builds support optional Sentry crash, ANR, and app-start reporting configured via gitignored `local.properties` (`sentry.dsn`), disabled by default when left empty (and skipped in debug builds; auto-session tracking and bytecode tracing instrumentation are disabled).
 
 ## Building from source

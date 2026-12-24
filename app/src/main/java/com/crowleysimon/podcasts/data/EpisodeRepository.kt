@@ -20,6 +20,11 @@ class EpisodeRepository @Inject constructor(
     fun observeLatestEpisodes(limit: Int = 10): Flow<List<EpisodeListItem>> =
         dao.observeLatestEpisodes(limit)
 
+    fun observeNewReleases(
+        limit: Int = NEW_RELEASES_LIMIT,
+        perPodcastLimit: Int = NEW_RELEASES_PER_SHOW_LIMIT,
+    ): Flow<List<EpisodeListItem>> = dao.observeNewReleases(limit, perPodcastLimit)
+
     fun observeContinueListening(limit: Int = 3): Flow<List<EpisodeListItem>> =
         dao.observeContinueListening(limit)
 
@@ -108,23 +113,29 @@ class EpisodeRepository @Inject constructor(
                 updatedAt = fetchedAt,
             )
         }
-        changedChapterUrls.forEach { dao.deleteChaptersForEpisode(it) }
-        dao.upsertEpisodes(rows)
-        dao.upsertPodcast(
-            podcast.copy(
-                title = parsed.title,
-                author = parsed.author ?: podcast.author,
-                descriptionHtml = parsed.descriptionHtml ?: podcast.descriptionHtml,
-                imageUrl = parsed.imageUrl ?: podcast.imageUrl,
-                siteUrl = parsed.siteUrl ?: podcast.siteUrl,
-                lastFetchedAt = fetchedAt,
-                lastResult = "success",
-                etag = etag,
-                lastModified = lastModified,
-                errorMessage = null,
-                updatedAt = fetchedAt,
-            ),
+        val updatedPodcast = podcast.copy(
+            title = parsed.title,
+            author = parsed.author ?: podcast.author,
+            descriptionHtml = parsed.descriptionHtml ?: podcast.descriptionHtml,
+            imageUrl = parsed.imageUrl ?: podcast.imageUrl,
+            siteUrl = parsed.siteUrl ?: podcast.siteUrl,
+            lastFetchedAt = fetchedAt,
+            lastResult = "success",
+            etag = etag,
+            lastModified = lastModified,
+            errorMessage = null,
+            updatedAt = fetchedAt,
+        )
+        dao.applyRefresh(
+            podcast = updatedPodcast,
+            episodes = rows,
+            episodeIdsWithChangedChapters = changedChapterUrls,
         )
         return RefreshApplied(newEpisodeIds = newIds)
+    }
+
+    companion object {
+        const val NEW_RELEASES_LIMIT: Int = 100
+        const val NEW_RELEASES_PER_SHOW_LIMIT: Int = 10
     }
 }

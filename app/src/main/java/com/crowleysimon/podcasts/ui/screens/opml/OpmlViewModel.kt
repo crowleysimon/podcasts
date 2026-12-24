@@ -4,6 +4,7 @@ import android.content.ContentResolver
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.crowleysimon.podcasts.diagnostics.DiagnosticLog
 import com.crowleysimon.podcasts.feed.OpmlExporter
 import com.crowleysimon.podcasts.feed.OpmlFeed
 import com.crowleysimon.podcasts.feed.OpmlImporter
@@ -27,6 +28,7 @@ class OpmlViewModel @Inject constructor(
     private val exporter: OpmlExporter,
     private val scheduler: RefreshScheduler,
     private val refresher: Refresher,
+    private val log: DiagnosticLog = DiagnosticLog.NoOp,
 ) : ViewModel() {
     private val _status = MutableStateFlow<String?>(null)
     val status: StateFlow<String?> = _status
@@ -63,9 +65,14 @@ class OpmlViewModel @Inject constructor(
                 .onSuccess {
                     scheduler.refreshNow()
                     _failedFeeds.value = it.failedFeeds
+                    log.info(
+                        "opml",
+                        "OPML import finished: ${it.added} added, ${it.duplicates} duplicate, ${it.failed} failed",
+                    )
                     setTerminalStatus(true, "${it.added} added, ${it.duplicates} already subscribed, ${it.failed} failed")
                 }
                 .onFailure {
+                    log.error("opml", "OPML import failed", it)
                     setTerminalStatus(false, "Import failed")
                 }
         }
@@ -89,6 +96,7 @@ class OpmlViewModel @Inject constructor(
                     }
                 }
                 .onFailure {
+                    log.error("opml", "Retry failed for ${feed.title} (${feed.xmlUrl})", it)
                     setTerminalStatus(false, "Retry failed")
                 }
         }
@@ -109,6 +117,7 @@ class OpmlViewModel @Inject constructor(
                     setTerminalStatus(true, "Exported subscriptions")
                 }
                 .onFailure {
+                    log.error("opml", "OPML export failed", it)
                     setTerminalStatus(false, "Export failed")
                 }
         }

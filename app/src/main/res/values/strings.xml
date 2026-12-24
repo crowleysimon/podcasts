@@ -102,6 +102,7 @@
     <string name="settings_skip_silence">Skip silence: %1$s</string>
     <string name="settings_volume_boost">Volume boost: %1$s</string>
     <string name="settings_clear_cache">Clear image cache: %1$s</string>
+    <string name="settings_export_logs">Export logs</string>
     <string name="settings_version">Podcasts v%1$s</string>
     <string name="settings_follow_family">Follow family</string>
     <string name="settings_download_paused">Auto-download paused: storage cap reached with only unplayed downloads</string>
@@ -109,6 +110,7 @@
     <!-- Shared actions -->
     <string name="action_share_episode">Share episode</string>
     <string name="action_open_episode_page">Open episode page</string>
+    <string name="action_go_to_podcast">Go to podcast</string>
     <string name="action_open_website">Open website</string>
     <string name="action_share_feed">Share feed URL</string>
     <string name="action_unsubscribe">Unsubscribe</string>
@@ -240,6 +242,8 @@
     <!-- Downloads -->
     <string name="downloads_empty">No downloaded episodes</string>
     <string name="downloads_failed">Failed</string>
+    <string name="downloads_queued_cancel">Queued — waiting for constraints or retry · OK to cancel</string>
+    <string name="downloads_downloading_cancel">Downloading · OK to cancel</string>
     <string name="downloads_retry_all">Retry all</string>
     <string name="title_downloads_options">Downloads options</string>
     <string name="downloads_delete_all">Delete all downloads</string>

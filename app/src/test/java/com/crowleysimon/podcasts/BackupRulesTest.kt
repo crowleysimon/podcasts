@@ -80,4 +80,12 @@ class BackupRulesTest {
             assertTrue("$name must keep excluding downloads", xml.contains("path=\"downloads/\""))
         }
     }
+
+    @Test
+    fun `diagnostic logs stay excluded everywhere`() {
+        for (name in listOf("backup_rules.xml", "data_extraction_rules.xml")) {
+            val xml = read(name)
+            assertTrue("$name must keep diagnostic logs on-device", xml.contains("path=\"diagnostics/\""))
+        }
+    }
 }

@@ -2,12 +2,14 @@ package com.crowleysimon.podcasts.feed
 
 import com.crowleysimon.podcasts.network.FeedFetcher
 import com.crowleysimon.podcasts.network.FetchResult
+import com.crowleysimon.podcasts.testing.RecordingLog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FeedDiscoveryTest {
@@ -63,6 +65,18 @@ class FeedDiscoveryTest {
     fun `unparseable urls return null`() = runTest {
         val discovery = FeedDiscovery(FakeFetcher(), FakeParser())
         assertNull(discovery.discover("https://example.com/nothing"))
+    }
+
+    @Test
+    fun `discovery failures are logged with the url and cause`() = runTest {
+        val log = RecordingLog()
+        val discovery = FeedDiscovery(FakeFetcher(), FakeParser(), log)
+
+        discovery.discover("https://example.com/nothing")
+
+        val text = log.read()
+        assertTrue("url missing from:\n$text", text.contains("https://example.com/nothing"))
+        assertTrue("cause missing from:\n$text", text.contains("HTTP 404"))
     }
 
     @Test

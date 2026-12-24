@@ -6,8 +6,12 @@
   The Room database holds the subscription list, per-episode playback position,
   the play queue and listening history. That is a record of what someone listens
   to and when, and it is not ours to place in their Google account unasked.
+
+  Diagnostic logs are excluded too: they contain feed URLs and playback/refresh
+  history meant only for an explicit on-device export.
 -->
 <full-backup-content>
     <exclude domain="file" path="downloads/" />
+    <exclude domain="file" path="diagnostics/" />
     <exclude domain="database" />
 </full-backup-content>

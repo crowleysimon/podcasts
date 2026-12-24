@@ -2,6 +2,7 @@ package com.crowleysimon.podcasts.ui.screens.settings
 
 import androidx.lifecycle.viewModelScope
 import android.content.Context
+import android.net.Uri
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import coil3.ImageLoader
@@ -16,6 +17,7 @@ import com.crowleysimon.podcasts.settings.ThemeMode
 import com.crowleysimon.podcasts.settings.HintBarStyle
 import com.crowleysimon.podcasts.testing.MainDispatcherRule
 import com.crowleysimon.podcasts.work.RefreshScheduler
+import com.crowleysimon.podcasts.testing.testDiagnosticsExporter
 import com.crowleysimon.podcasts.testing.testSettingsStore
 import java.time.Clock
 import java.time.Instant
@@ -32,11 +34,13 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import java.io.ByteArrayOutputStream
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 
 @RunWith(RobolectricTestRunner::class)
 class SettingsViewModelTest {
@@ -44,6 +48,7 @@ class SettingsViewModelTest {
     val mainDispatcherRule = MainDispatcherRule()
 
     private lateinit var scope: CoroutineScope
+    private lateinit var context: Context
     private lateinit var database: PodcastsDatabase
     private lateinit var podcasts: PodcastRepository
     private lateinit var downloads: DownloadRepository
@@ -63,7 +68,7 @@ class SettingsViewModelTest {
     @Before
     fun setUp() {
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-        val context = ApplicationProvider.getApplicationContext<Context>()
+        context = ApplicationProvider.getApplicationContext<Context>()
         database = Room.inMemoryDatabaseBuilder(context, PodcastsDatabase::class.java)
             .allowMainThreadQueries()
             .setQueryExecutor { it.run() }
@@ -101,6 +106,8 @@ class SettingsViewModelTest {
             imageLoader = ImageLoader.Builder(ApplicationProvider.getApplicationContext<Context>()).build(),
             scheduler = scheduler,
             permission = permission,
+            diagnostics = testDiagnosticsExporter(context, database, settings, clock, scope),
+            clock = clock,
         ).also { viewModels += it }
 
     private suspend fun seedDownloaded(id: String, bytes: Int, played: Boolean) {
@@ -330,5 +337,38 @@ class SettingsViewModelTest {
 
         assertEquals(15, settings.skipBackSeconds.first())
         assertEquals(45, settings.skipForwardSeconds.first())
+    }
+
+    @Test
+    fun `suggested log filename uses the clock timestamp`() {
+        assertEquals("podcasts-logs-20260913-100000.txt", viewModel().suggestedLogFileName())
+    }
+
+    @Test
+    fun `export logs writes a diagnostics report and reports success`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val vm = viewModel()
+        val output = ByteArrayOutputStream()
+        val uri = Uri.parse("content://test/podcasts-logs.txt")
+        shadowOf(context.contentResolver).registerOutputStream(uri, output)
+
+        vm.exportLogs(context.contentResolver, uri)
+
+        assertEquals("Logs exported", vm.status.first { it != null })
+        assertTrue(vm.statusOk.value)
+        val report = output.toString()
+        assertTrue("report missing header:\n$report", report.contains("=== Podcasts diagnostics ==="))
+        assertTrue("report missing event log:\n$report", report.contains("Event log:"))
+    }
+
+    @Test
+    fun `export logs reports failure when the target cannot be written`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val vm = viewModel()
+
+        vm.exportLogs(context.contentResolver, Uri.parse("content://test/missing/podcasts-logs.txt"))
+
+        assertEquals("Export failed", vm.status.first { it != null })
+        assertFalse(vm.statusOk.value)
     }
 }

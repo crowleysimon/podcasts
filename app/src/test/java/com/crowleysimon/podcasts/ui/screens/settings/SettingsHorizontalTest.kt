@@ -21,6 +21,7 @@ import com.crowleysimon.podcasts.settings.SettingsStore
 import com.crowleysimon.podcasts.testing.drainMainLooperUntil
 import com.crowleysimon.podcasts.testing.MainDispatcherRule
 import com.crowleysimon.podcasts.work.RefreshScheduler
+import com.crowleysimon.podcasts.testing.testDiagnosticsExporter
 import com.crowleysimon.podcasts.testing.testSettingsStore
 import java.time.Clock
 import java.time.Instant
@@ -94,6 +95,8 @@ class SettingsHorizontalTest {
             imageLoader = ImageLoader.Builder(context).build(),
             scheduler = NoOpScheduler(),
             permission = DeniedPermission(),
+            diagnostics = testDiagnosticsExporter(context, database, settings, clock, scope),
+            clock = clock,
         ).also { viewModels += it }
         composeRule.setContent {
             MaterialTheme {

@@ -35,6 +35,10 @@ class PlaybackConnectionTest {
 
             assertEquals(2, refreshes)
             assertEquals(2, mainLooperRefreshes)
+
+            connection.release()
+            shadowOf(Looper.getMainLooper()).idleFor(3, TimeUnit.SECONDS)
+            assertEquals(2, refreshes)
         } finally {
             connection.release()
         }

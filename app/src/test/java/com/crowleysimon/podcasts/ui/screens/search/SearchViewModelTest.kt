@@ -99,8 +99,10 @@ class SearchViewModelTest {
         database.close()
     }
 
-    private fun viewModel(client: PodcastSearchClient) =
-        SearchViewModel(podcasts, episodes, client, clock).also { viewModels += it }
+    private fun viewModel(
+        client: PodcastSearchClient,
+        log: com.crowleysimon.podcasts.diagnostics.DiagnosticLog = com.crowleysimon.podcasts.diagnostics.DiagnosticLog.NoOp,
+    ) = SearchViewModel(podcasts, episodes, client, clock, log).also { viewModels += it }
 
     private suspend fun seedLocal() {
         val podcastId = podcasts.addPodcast("Tech Talk", "https://example.com/feed", null, null, null, null)
@@ -171,7 +173,8 @@ class SearchViewModelTest {
     fun `itunes failure keeps the local section and flags the error`() = runTest {
         seedLocal()
         val client = FakeSearchClient().apply { failure = IllegalStateException("boom") }
-        val vm = viewModel(client)
+        val log = com.crowleysimon.podcasts.testing.RecordingLog()
+        val vm = viewModel(client, log)
 
         vm.setQuery("kotlin")
         vm.runSearch()
@@ -180,6 +183,9 @@ class SearchViewModelTest {
         assertTrue(vm.items.value.any { it is SearchItem.EpisodeResult })
         assertTrue(vm.items.value.any { it is SearchItem.Retry })
         assertEquals(true, vm.error.value)
+        val text = log.read()
+        assertTrue("query missing from:\n$text", text.contains("kotlin"))
+        assertTrue("cause missing from:\n$text", text.contains("boom"))
     }
 
     @Test
