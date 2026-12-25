@@ -6,12 +6,15 @@ import com.crowleysimon.podcasts.data.EpisodeEntity
 import com.crowleysimon.podcasts.data.PodcastRepository
 import com.crowleysimon.podcasts.data.PodcastsDatabase
 import com.crowleysimon.podcasts.data.QueueRepository
+import com.crowleysimon.podcasts.playback.PlaybackConnection
+import com.crowleysimon.podcasts.testing.PlaybackServiceRule
 import com.crowleysimon.podcasts.testing.dispatchKey
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
 import javax.inject.Inject
 import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -30,7 +33,13 @@ class CallKeyConsumeTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
+    val playbackRule = PlaybackServiceRule()
+
+    @get:Rule(order = 2)
     val robot = CallKeyConsumeRobot()
+
+    @Inject
+    lateinit var playbackConnection: PlaybackConnection
 
     @Inject
     lateinit var podcasts: PodcastRepository
@@ -44,6 +53,7 @@ class CallKeyConsumeTest {
     @Before
     fun setUp() {
         hiltRule.inject()
+        playbackRule.registerService()
         runBlocking {
             database.clearAllTables()
             val podcastId = podcasts.addPodcast("Show", "https://example.com/feed", null, null, null, null)
@@ -82,6 +92,11 @@ class CallKeyConsumeTest {
             )
             queue.enqueue("e1")
         }
+    }
+
+    @After
+    fun tearDown() {
+        playbackRule.releaseConnection(playbackConnection)
     }
 
     @Test
