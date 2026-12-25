@@ -1,25 +1,6 @@
 package com.crowleysimon.podcasts
 
 import android.view.KeyEvent
-import androidx.compose.ui.test.assertCountEquals
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsFocused
-import androidx.compose.ui.test.assertIsNotFocused
-import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.assertTextEquals
-import androidx.compose.ui.test.hasAnyAncestor
-import androidx.compose.ui.test.hasAnyDescendant
-import androidx.compose.ui.test.hasSetTextAction
-import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.isSelected
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performImeAction
-import androidx.compose.ui.test.performTextClearance
-import androidx.compose.ui.test.performTextInput
 import com.crowleysimon.podcasts.data.EpisodeEntity
 import com.crowleysimon.podcasts.data.PodcastRepository
 import com.crowleysimon.podcasts.data.PodcastsDatabase
@@ -43,6 +24,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.crowleysimon.podcasts.testing.robots.TextEntryGatesFlowRobot
 
 /**
  * The text-entry screens' hardware contract: the IME gate on Search and AddUrl
@@ -62,7 +44,7 @@ class TextEntryGatesFlowTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val robot = TextEntryGatesFlowRobot()
 
     @Inject
     lateinit var podcasts: PodcastRepository
@@ -125,8 +107,8 @@ class TextEntryGatesFlowTest {
     }
 
     private fun press(keyCode: Int) {
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(keyCode) }
-        composeRule.waitForIdle()
+        robot.runOnActivity { dispatchKey(keyCode) }
+        robot.waitForIdle()
     }
 
     /**
@@ -135,31 +117,31 @@ class TextEntryGatesFlowTest {
      */
     private fun hold(keyCode: Int, repeats: Int) {
         for (event in holdKeyEvents(keyCode, repeats)) {
-            composeRule.runOnUiThread { composeRule.activity.dispatchKeyEvent(event) }
-            composeRule.waitForIdle()
+            robot.runOnActivity { dispatchKeyEvent(event) }
+            robot.waitForIdle()
         }
     }
 
     private fun openMoreRow(number: Int, label: String) {
-        composeRule.waitUntilExactlyOneExists(hasText("Podcasts"), timeoutMillis = 5_000)
+        robot.awaitExactText("Podcasts", timeoutMillis = 5_000)
         press(KeyEvent.KEYCODE_STAR)
-        composeRule.waitUntilExactlyOneExists(hasText("$number $label", substring = true), timeoutMillis = 5_000)
+        robot.awaitExactText("$number $label", substring = true, timeoutMillis = 5_000)
         press(KeyEvent.KEYCODE_0 + number)
-        composeRule.waitForIdle()
+        robot.waitForIdle()
     }
 
     private fun openAddUrl() {
         openMoreRow(5, "Add by URL")
-        composeRule.waitUntilExactlyOneExists(hasText("URL: ", substring = true), timeoutMillis = 5_000)
+        robot.awaitExactText("URL: ", substring = true, timeoutMillis = 5_000)
     }
 
     private fun openSearch() {
         openMoreRow(9, "Search")
-        composeRule.waitUntilExactlyOneExists(hasSetTextAction(), timeoutMillis = 5_000)
+        robot.awaitExactTextInput(timeoutMillis = 5_000)
     }
 
     private fun type(text: String) {
-        composeRule.onNode(hasSetTextAction()).performTextInput(text)
+        robot.typeIntoTextField(text)
     }
 
     // ------------------------------------------- FC-6: the Search field gate
@@ -169,14 +151,14 @@ class TextEntryGatesFlowTest {
         openSearch()
 
         press(KeyEvent.KEYCODE_STAR)
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("Search: ", substring = true).assertIsDisplayed()
-        composeRule.onNodeWithText("1 Refresh now").assertDoesNotExist()
+        robot.waitForIdle()
+        robot.assertTextDisplayed("Search: ", substring = true)
+        robot.assertTextAbsent("1 Refresh now")
 
         press(KeyEvent.KEYCODE_POUND)
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("Search: ", substring = true).assertIsDisplayed()
-        composeRule.onNodeWithText("Now Playing").assertDoesNotExist()
+        robot.waitForIdle()
+        robot.assertTextDisplayed("Search: ", substring = true)
+        robot.assertTextAbsent("Now Playing")
     }
 
     @Test
@@ -185,13 +167,13 @@ class TextEntryGatesFlowTest {
         openSearch()
         type("intents")
         press(KeyEvent.KEYCODE_DPAD_CENTER)
-        composeRule.waitUntilExactlyOneExists(hasText("IN YOUR SUBSCRIPTIONS"), timeoutMillis = 5_000)
+        robot.awaitExactText("IN YOUR SUBSCRIPTIONS", timeoutMillis = 5_000)
         // The field keeps focus when no iTunes results arrive, so Down moves to
         // the local result and re-enables the shortcuts.
         press(KeyEvent.KEYCODE_DPAD_DOWN)
 
         press(KeyEvent.KEYCODE_POUND)
-        composeRule.waitUntilExactlyOneExists(hasText("Now Playing"), timeoutMillis = 5_000)
+        robot.awaitExactText("Now Playing", timeoutMillis = 5_000)
     }
 
     @Test
@@ -202,24 +184,21 @@ class TextEntryGatesFlowTest {
 
         // While the field owns focus the bar promises Down, not OK: the IME
         // swallows the field's OK and Back only backspaces.
-        composeRule.onNodeWithText("to search").assertIsDisplayed()
+        robot.assertTextDisplayed("to search")
 
         // Down runs the live draft and hands focus to the empty-state row, so
         // the IME drops and the keypad can reach the results.
         press(KeyEvent.KEYCODE_DPAD_DOWN)
-        composeRule.onNode(hasSetTextAction()).assertIsNotFocused()
-        composeRule.waitUntil(timeoutMillis = 5_000) { fakeSearch.calls == 1 }
-        composeRule.waitUntilExactlyOneExists(
-            hasText("No results for \"zzz nonsense\" — OK to search"),
-            timeoutMillis = 5_000,
-        )
-        composeRule.onNodeWithTag("hint-bar").assertDoesNotExist()
-        composeRule.onNodeWithText("Close").assertDoesNotExist()
+        robot.assertTextInputNotFocused()
+        robot.waitUntil(timeoutMillis = 5_000) { fakeSearch.calls == 1 }
+        robot.awaitExactText("No results for \"zzz nonsense\" — OK to search", timeoutMillis = 5_000,)
+        robot.assertTagAbsent("hint-bar")
+        robot.assertTextAbsent("Close")
         assertEquals("Down must run the search once", 1, fakeSearch.calls)
 
         // Hardware shortcuts are live again once the field is behind the row.
         press(KeyEvent.KEYCODE_POUND)
-        composeRule.waitUntilExactlyOneExists(hasText("Now Playing"), timeoutMillis = 5_000)
+        robot.awaitExactText("Now Playing", timeoutMillis = 5_000)
     }
 
     @Test
@@ -230,14 +209,11 @@ class TextEntryGatesFlowTest {
         type("zzz nonsense")
         press(KeyEvent.KEYCODE_DPAD_DOWN)
 
-        composeRule.waitUntil(timeoutMillis = 5_000) { fakeSearch.calls == 1 }
-        composeRule.onNodeWithText("Searching…").assertIsDisplayed()
+        robot.waitUntil(timeoutMillis = 5_000) { fakeSearch.calls == 1 }
+        robot.assertTextDisplayed("Searching…")
 
         fakeSearch.gate!!.complete(Unit)
-        composeRule.waitUntilExactlyOneExists(
-            hasText("No results for \"zzz nonsense\" — OK to search"),
-            timeoutMillis = 5_000,
-        )
+        robot.awaitExactText("No results for \"zzz nonsense\" — OK to search", timeoutMillis = 5_000,)
     }
 
     @Test
@@ -245,10 +221,10 @@ class TextEntryGatesFlowTest {
         openSearch()
 
         press(KeyEvent.KEYCODE_BACK)
-        composeRule.waitUntilExactlyOneExists(hasText("1 Refresh now"), timeoutMillis = 5_000)
+        robot.awaitExactText("1 Refresh now", timeoutMillis = 5_000)
 
         press(KeyEvent.KEYCODE_POUND)
-        composeRule.waitUntilExactlyOneExists(hasText("Now Playing"), timeoutMillis = 5_000)
+        robot.awaitExactText("Now Playing", timeoutMillis = 5_000)
     }
 
     // ------------------------------------------- FC-4: digits type as digits
@@ -270,7 +246,7 @@ class TextEntryGatesFlowTest {
 
         // Search -> More -> Home, then into Add by URL.
         press(KeyEvent.KEYCODE_BACK)
-        composeRule.waitUntilExactlyOneExists(hasText("1 Refresh now"), timeoutMillis = 5_000)
+        robot.awaitExactText("1 Refresh now", timeoutMillis = 5_000)
         press(KeyEvent.KEYCODE_BACK)
 
         openAddUrl()
@@ -285,11 +261,11 @@ class TextEntryGatesFlowTest {
      */
     private fun assertDigitsTypeLiterally() {
         for (keyCode in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9) press(keyCode)
-        composeRule.onNode(hasSetTextAction()).assertTextEquals("0123456789")
+        robot.assertTextInputText("0123456789")
 
-        composeRule.onNode(hasSetTextAction()).performTextClearance()
+        robot.clearTextInput()
         for (keyCode in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9) hold(keyCode, repeats = 3)
-        composeRule.onNode(hasSetTextAction()).assertTextEquals("0123456789")
+        robot.assertTextInputText("0123456789")
     }
 
     // -------------------------------------------- GK-20: held OK submits once
@@ -333,7 +309,7 @@ class TextEntryGatesFlowTest {
 
         hold(KeyEvent.KEYCODE_DPAD_CENTER, repeats = 3)
 
-        composeRule.waitUntilExactlyOneExists(hasText("Preview: ", substring = true), timeoutMillis = 10_000)
+        robot.awaitExactText("Preview: ", substring = true, timeoutMillis = 10_000)
         assertEquals(
             "a held OK must fetch exactly once, not once per repeat event",
             before + 1,
@@ -350,10 +326,10 @@ class TextEntryGatesFlowTest {
 
         hold(KeyEvent.KEYCODE_DPAD_CENTER, repeats = 3)
 
-        composeRule.waitUntil(timeoutMillis = 10_000) { fakeSearch.calls > before }
+        robot.waitUntil(timeoutMillis = 10_000) { fakeSearch.calls > before }
         // Let any unguarded repeats land before counting.
         Thread.sleep(300)
-        composeRule.waitForIdle()
+        robot.waitForIdle()
         assertEquals(
             "a held OK must run the search exactly once, not once per repeat event",
             before + 1,
@@ -373,16 +349,13 @@ class TextEntryGatesFlowTest {
         type("podnews")
         val before = fakeSearch.calls
 
-        composeRule.onNode(hasSetTextAction()).performImeAction()
+        robot.submitTextInput()
 
-        composeRule.waitUntil(timeoutMillis = 5_000) { fakeSearch.calls == before + 1 }
-        composeRule.waitUntilExactlyOneExists(hasText("Podnews Daily"), timeoutMillis = 5_000)
-        composeRule.onNode(hasSetTextAction()).assertIsNotFocused()
-        composeRule.waitUntil(timeoutMillis = 5_000) { selectedPodnews() }
-        composeRule.onNode(
-            isSelected() and hasAnyDescendant(hasText("Podnews Daily")),
-            useUnmergedTree = true,
-        ).assertIsSelected()
+        robot.waitUntil(timeoutMillis = 5_000) { fakeSearch.calls == before + 1 }
+        robot.awaitExactText("Podnews Daily", timeoutMillis = 5_000)
+        robot.assertTextInputNotFocused()
+        robot.waitUntil(timeoutMillis = 5_000) { selectedPodnews() }
+        robot.assertSelectedRow("Podnews Daily")
         assertEquals("the IME action must run the query once", before + 1, fakeSearch.calls)
     }
 
@@ -395,14 +368,11 @@ class TextEntryGatesFlowTest {
 
         press(KeyEvent.KEYCODE_DPAD_CENTER)
 
-        composeRule.waitUntil(timeoutMillis = 5_000) { fakeSearch.calls == before + 1 }
-        composeRule.waitUntilExactlyOneExists(hasText("Podnews Daily"), timeoutMillis = 5_000)
-        composeRule.onNode(hasSetTextAction()).assertIsNotFocused()
-        composeRule.waitUntil(timeoutMillis = 5_000) { selectedPodnews() }
-        composeRule.onNode(
-            isSelected() and hasAnyDescendant(hasText("Podnews Daily")),
-            useUnmergedTree = true,
-        ).assertIsSelected()
+        robot.waitUntil(timeoutMillis = 5_000) { fakeSearch.calls == before + 1 }
+        robot.awaitExactText("Podnews Daily", timeoutMillis = 5_000)
+        robot.assertTextInputNotFocused()
+        robot.waitUntil(timeoutMillis = 5_000) { selectedPodnews() }
+        robot.assertSelectedRow("Podnews Daily")
         assertEquals("raw OK must run the query once", before + 1, fakeSearch.calls)
     }
 
@@ -419,10 +389,7 @@ class TextEntryGatesFlowTest {
         ),
     )
 
-    private fun selectedPodnews(): Boolean = composeRule.onAllNodes(
-        isSelected() and hasAnyDescendant(hasText("Podnews Daily")),
-        useUnmergedTree = true,
-    ).fetchSemanticsNodes().isNotEmpty()
+    private fun selectedPodnews(): Boolean = (robot.selectedRowCount("Podnews Daily") > 0)
 
     // ------------------------------------------------------ AU-2: AddUrl rows
 
@@ -433,10 +400,10 @@ class TextEntryGatesFlowTest {
         type("https://held.example/feed.xml")
         press(KeyEvent.KEYCODE_DPAD_CENTER)
 
-        composeRule.waitUntilExactlyOneExists(hasText("Preview: ", substring = true), timeoutMillis = 10_000)
+        robot.awaitExactText("Preview: ", substring = true, timeoutMillis = 10_000)
         press(KeyEvent.KEYCODE_DPAD_CENTER)
-        composeRule.waitUntilExactlyOneExists(hasText("1 Subscribe"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("Preview").assertIsDisplayed()
+        robot.awaitExactText("1 Subscribe", timeoutMillis = 5_000)
+        robot.assertTextDisplayed("Preview")
     }
 
     @Test
@@ -448,28 +415,26 @@ class TextEntryGatesFlowTest {
 
         // The field owns focus, so the bar promises OK now that the IME action
         // commits the field, with Down still shown as the raw-key fallback.
-        composeRule.onNode(hasText("OK") and hasAnyAncestor(hasTestTag("hint-bar")))
-            .assertIsDisplayed()
-        composeRule.onAllNodes(hasText("Fetch") and hasAnyAncestor(hasTestTag("hint-bar")))
-            .assertCountEquals(2)
+        robot.assertTextInsideTagDisplayed("OK", "hint-bar")
+        robot.assertTextInsideTagCount(2, "Fetch", "hint-bar")
 
-        composeRule.onNode(hasSetTextAction()).performImeAction()
+        robot.submitTextInput()
 
-        composeRule.waitUntilExactlyOneExists(hasText("Preview: ", substring = true), timeoutMillis = 10_000)
+        robot.awaitExactText("Preview: ", substring = true, timeoutMillis = 10_000)
         assertEquals("the IME action must fetch exactly once", 1, fetcher.calls)
 
         // Back to More and Home, then a second AddUrl visit exercises raw Enter.
         press(KeyEvent.KEYCODE_BACK)
-        composeRule.waitUntilExactlyOneExists(hasText("1 Refresh now"), timeoutMillis = 5_000)
+        robot.awaitExactText("1 Refresh now", timeoutMillis = 5_000)
         press(KeyEvent.KEYCODE_BACK)
         openAddUrl()
-        composeRule.onNode(hasSetTextAction()).performTextClearance()
+        robot.clearTextInput()
         type("https://held.example/enter.xml")
-        composeRule.onNode(hasSetTextAction()).assertIsFocused()
+        robot.assertTextInputFocused()
 
         press(KeyEvent.KEYCODE_ENTER)
 
-        composeRule.waitUntilExactlyOneExists(hasText("Preview: ", substring = true), timeoutMillis = 10_000)
+        robot.awaitExactText("Preview: ", substring = true, timeoutMillis = 10_000)
         assertEquals("raw Enter must fetch exactly once", 2, fetcher.calls)
     }
 
@@ -480,12 +445,9 @@ class TextEntryGatesFlowTest {
         type("https://existing.example/feed")
         press(KeyEvent.KEYCODE_DPAD_CENTER)
 
-        composeRule.waitUntilExactlyOneExists(
-            hasText("Already subscribed — Open show"),
-            timeoutMillis = 10_000,
-        )
+        robot.awaitExactText("Already subscribed — Open show", timeoutMillis = 10_000,)
         press(KeyEvent.KEYCODE_DPAD_CENTER)
-        composeRule.waitUntilExactlyOneExists(hasText("Filter: All"), timeoutMillis = 5_000)
+        robot.awaitExactText("Filter: All", timeoutMillis = 5_000)
         assertEquals(
             "the already-subscribed flow must not create a second podcast",
             1,
@@ -504,18 +466,17 @@ class TextEntryGatesFlowTest {
 
         // While the field owns focus the bar promises OK through the IME action,
         // with Down still shown as the raw-key fallback.
-        composeRule.onNodeWithText("Down").assertIsDisplayed()
+        robot.assertTextDisplayed("Down")
 
         // Down must hand focus to the action row so the IME drops; raw OK on
         // the row then runs the fetch.
         press(KeyEvent.KEYCODE_DPAD_DOWN)
-        composeRule.onNode(hasSetTextAction()).assertIsNotFocused()
-        composeRule.onNode(hasText("Fetch") and hasAnyAncestor(hasTestTag("addurl-action")))
-            .assertIsDisplayed()
-        composeRule.onNodeWithTag("addurl-action").assertIsFocused()
+        robot.assertTextInputNotFocused()
+        robot.assertTextInsideTagDisplayed("Fetch", "addurl-action")
+        robot.assertTagFocused("addurl-action")
 
         press(KeyEvent.KEYCODE_DPAD_CENTER)
-        composeRule.waitUntilExactlyOneExists(hasText("Preview: ", substring = true), timeoutMillis = 10_000)
+        robot.awaitExactText("Preview: ", substring = true, timeoutMillis = 10_000)
         assertEquals("OK on the Fetch row must fetch exactly once", 1, fetcher.calls)
     }
 
@@ -526,15 +487,12 @@ class TextEntryGatesFlowTest {
         type("https://existing.example/feed")
 
         press(KeyEvent.KEYCODE_DPAD_DOWN)
-        composeRule.onNode(hasSetTextAction()).assertIsNotFocused()
+        robot.assertTextInputNotFocused()
         press(KeyEvent.KEYCODE_DPAD_CENTER)
-        composeRule.waitUntilExactlyOneExists(
-            hasText("Already subscribed — Open show"),
-            timeoutMillis = 10_000,
-        )
+        robot.awaitExactText("Already subscribed — Open show", timeoutMillis = 10_000,)
 
         press(KeyEvent.KEYCODE_DPAD_CENTER)
-        composeRule.waitUntilExactlyOneExists(hasText("Filter: All"), timeoutMillis = 5_000)
+        robot.awaitExactText("Filter: All", timeoutMillis = 5_000)
         assertEquals(
             "the already-subscribed flow must not create a second podcast",
             1,
@@ -548,12 +506,12 @@ class TextEntryGatesFlowTest {
         type("https://example.com/feed.xml")
 
         press(KeyEvent.KEYCODE_DPAD_DOWN)
-        composeRule.onNode(hasSetTextAction()).assertIsNotFocused()
-        composeRule.onNodeWithTag("addurl-action").assertIsFocused()
+        robot.assertTextInputNotFocused()
+        robot.assertTagFocused("addurl-action")
 
         // Up from the action row must return focus to the URL field instead of wrapping.
         press(KeyEvent.KEYCODE_DPAD_UP)
-        composeRule.onNode(hasSetTextAction()).assertIsFocused()
+        robot.assertTextInputFocused()
     }
 
     private companion object {

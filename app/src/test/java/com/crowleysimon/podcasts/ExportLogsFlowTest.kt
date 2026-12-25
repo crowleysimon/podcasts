@@ -4,16 +4,11 @@ import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.view.KeyEvent
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
 import com.crowleysimon.podcasts.data.PodcastRepository
 import com.crowleysimon.podcasts.data.PodcastsDatabase
 import com.crowleysimon.podcasts.diagnostics.DiagnosticLog
 import com.crowleysimon.podcasts.testing.dispatchKey
 import com.crowleysimon.podcasts.testing.nextStartedIntent
-import com.crowleysimon.podcasts.testing.pressDownUntilRowDisplayed
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
@@ -30,6 +25,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import com.crowleysimon.podcasts.testing.robots.ExportLogsFlowRobot
 
 @HiltAndroidTest
 @RunWith(RobolectricTestRunner::class)
@@ -39,7 +35,7 @@ class ExportLogsFlowTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val robot = ExportLogsFlowRobot()
 
     @Inject
     lateinit var podcasts: PodcastRepository
@@ -73,33 +69,33 @@ class ExportLogsFlowTest {
     }
 
     private fun press(keyCode: Int) {
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(keyCode) }
-        composeRule.waitForIdle()
+        robot.runOnActivity { dispatchKey(keyCode) }
+        robot.waitForIdle()
     }
 
     private fun openSettingsAndFocusExportLogs() {
-        composeRule.waitUntilExactlyOneExists(hasText("Podcasts"), timeoutMillis = 5_000)
+        robot.awaitExactText("Podcasts", timeoutMillis = 5_000)
         press(KeyEvent.KEYCODE_STAR)
-        composeRule.waitUntilExactlyOneExists(hasText("8 Settings", substring = true), timeoutMillis = 5_000)
+        robot.awaitExactText("8 Settings", substring = true, timeoutMillis = 5_000)
         press(KeyEvent.KEYCODE_8)
-        composeRule.waitUntilExactlyOneExists(hasText("Theme: ", substring = true), timeoutMillis = 5_000)
-        composeRule.pressDownUntilRowDisplayed("Export logs", maxPresses = 30)
+        robot.awaitExactText("Theme: ", substring = true, timeoutMillis = 5_000)
+        robot.pressDownUntilRowDisplayed("Export logs", maxPresses = 30)
     }
 
     private val started = mutableListOf<Intent>()
 
     private fun collectStarted() {
-        composeRule.activity.nextStartedIntent()?.let { intent ->
+        robot.nextStartedIntent()?.let { intent ->
             if (started.none { it === intent }) started += intent
         }
         while (true) {
-            val forResult = shadowOf(composeRule.activity).nextStartedActivityForResult ?: break
+            val forResult = robot.shadowActivity().nextStartedActivityForResult ?: break
             if (started.none { it === forResult.intent }) started += forResult.intent
         }
     }
 
     private fun awaitStarted(action: String): Intent {
-        composeRule.waitUntil(timeoutMillis = 10_000) {
+        robot.waitUntil(timeoutMillis = 10_000) {
             collectStarted()
             started.any { it.action == action }
         }
@@ -119,12 +115,12 @@ class ExportLogsFlowTest {
         openSettingsAndFocusExportLogs()
         val uri = Uri.parse("content://test/podcasts-logs.txt")
         val written = StringBuilder()
-        shadowOf(composeRule.activity.contentResolver).registerOutputStream(
+        robot.registerOutputStream(
             uri,
             recordingStream(written),
         )
 
-        composeRule.onNodeWithText("Export logs").performClick()
+        robot.clickText("Export logs")
 
         val intent = awaitStarted(Intent.ACTION_CREATE_DOCUMENT)
         assertEquals("text/plain", intent.type)
@@ -133,13 +129,13 @@ class ExportLogsFlowTest {
             "unexpected suggested log name: $title",
             title?.matches(Regex("podcasts-logs-\\d{8}-\\d{6}\\.txt")) == true,
         )
-        shadowOf(composeRule.activity).receiveResult(
+        robot.shadowActivity().receiveResult(
             intent,
             Activity.RESULT_OK,
             Intent().setData(uri),
         )
 
-        composeRule.waitUntilExactlyOneExists(hasText("Logs exported"), timeoutMillis = 10_000)
+        robot.awaitExactText("Logs exported", timeoutMillis = 10_000)
         val report = written.toString()
         assertTrue("report must include the event marker:\n$report", report.contains(marker))
         assertTrue("report must include the failing show:\n$report", report.contains("Export Show"))
@@ -151,32 +147,32 @@ class ExportLogsFlowTest {
         openSettingsAndFocusExportLogs()
         val uri = Uri.parse("content://test/podcasts-logs-cancelled.txt")
         val written = StringBuilder()
-        shadowOf(composeRule.activity.contentResolver).registerOutputStream(
+        robot.registerOutputStream(
             uri,
             recordingStream(written),
         )
 
-        composeRule.onNodeWithText("Export logs").performClick()
+        robot.clickText("Export logs")
 
         val intent = awaitStarted(Intent.ACTION_CREATE_DOCUMENT)
-        shadowOf(composeRule.activity).receiveResult(
+        robot.shadowActivity().receiveResult(
             intent,
             Activity.RESULT_CANCELED,
             Intent().setData(uri),
         )
         repeat(5) {
-            composeRule.waitForIdle()
+            robot.waitForIdle()
             Thread.sleep(10)
         }
 
         assertTrue("a cancelled export must not write a file", written.isEmpty())
         assertFalse(
             "a cancelled export must not report an error",
-            composeRule.onAllNodes(hasText("Export failed")).fetchSemanticsNodes().isNotEmpty(),
+            (robot.textCount("Export failed") > 0),
         )
         assertFalse(
             "a cancelled export must not report success",
-            composeRule.onAllNodes(hasText("Logs exported")).fetchSemanticsNodes().isNotEmpty(),
+            (robot.textCount("Logs exported") > 0),
         )
     }
 }

@@ -1,17 +1,7 @@
 package com.crowleysimon.podcasts.ui.screens.chapters
 
 import android.content.Context
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.test.pressKey
+import com.crowleysimon.podcasts.testing.robots.RobotKey
 import androidx.lifecycle.viewModelScope
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -55,6 +45,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import com.crowleysimon.podcasts.testing.robots.ChaptersScreenRobot
 
 /**
  * ChaptersScreen had no render test. The chapter list is the seek UI, so both
@@ -63,7 +54,7 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class ChaptersScreenTest {
     @get:Rule
-    val composeRule = createComposeRule()
+    val robot = ChaptersScreenRobot()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private lateinit var context: Context
@@ -90,6 +81,7 @@ class ChaptersScreenTest {
     }
 
     private val viewModels = mutableListOf<EpisodeViewModel>()
+    private val connections = mutableListOf<FixedConnection>()
     private var closed = 0
     private var seeks = 0
 
@@ -109,11 +101,12 @@ class ChaptersScreenTest {
     @After
     fun tearDown() {
         viewModels.forEach { it.viewModelScope.cancel() }
+        connections.forEach { it.release() }
+        scope.cancel()
         drainMainLooperUntil { viewModels.all { it.viewModelScope.coroutineContext[Job]?.isCompleted == true } }
         runBlocking {
             viewModels.forEach { it.viewModelScope.coroutineContext[Job]?.join() }
         }
-        scope.cancel()
         database.close()
     }
 
@@ -174,7 +167,7 @@ class ChaptersScreenTest {
                 positionMs = positionMs,
                 durationMs = 600_000,
             ),
-        )
+        ).also { connections += it }
         val downloads = DownloadRepository(database.podcastDao(), clock, context)
         val viewModel = EpisodeViewModel(
             episodes = episodes,
@@ -194,7 +187,7 @@ class ChaptersScreenTest {
             settings = settings,
             clock = clock,
         ).also { viewModels += it }
-        composeRule.setContent {
+        robot.setContent {
             ChaptersScreen(
                 episodeId = EPISODE_ID,
                 onBack = { closed++ },
@@ -202,7 +195,7 @@ class ChaptersScreenTest {
                 viewModel = viewModel,
             )
         }
-        composeRule.waitUntilExactlyOneExists(hasText("Cold open"), timeoutMillis = 5_000)
+        robot.awaitExactText("Cold open", timeoutMillis = 5_000)
     }
 
     private fun str(id: Int, vararg args: Any): String =
@@ -213,12 +206,12 @@ class ChaptersScreenTest {
         seedEpisode()
         showScreen()
 
-        composeRule.onNodeWithText(str(R.string.title_chapters)).assertIsDisplayed()
+        robot.assertTextDisplayed(str(R.string.title_chapters))
         listOf("Cold open", "Main topic", "Wrap up").forEach { title ->
-            composeRule.onNodeWithText(title).assertIsDisplayed()
+            robot.assertTextDisplayed(title)
         }
-        composeRule.onNodeWithText(Formatters.duration(65)).assertIsDisplayed()
-        composeRule.onNodeWithText(Formatters.duration(320)).assertIsDisplayed()
+        robot.assertTextDisplayed(Formatters.duration(65))
+        robot.assertTextDisplayed(Formatters.duration(320))
     }
 
     @Test
@@ -226,8 +219,7 @@ class ChaptersScreenTest {
         seedEpisode()
         showScreen()
 
-        composeRule.onNodeWithText(str(R.string.chapters_source_podcasting), substring = true)
-            .assertIsDisplayed()
+        robot.assertTextDisplayed(str(R.string.chapters_source_podcasting), substring = true)
     }
 
     @Test
@@ -238,7 +230,7 @@ class ChaptersScreenTest {
 
         assertEquals(
             1,
-            composeRule.onAllNodes(hasTestTag("chapter-current-marker"), useUnmergedTree = true).fetchSemanticsNodes().size,
+            robot.tagCount("chapter-current-marker", useUnmergedTree = true),
         )
     }
 
@@ -282,6 +274,7 @@ class ChaptersScreenTest {
         }
         val downloads = DownloadRepository(database.podcastDao(), clock, context)
         val connection = FixedConnection(context, scope, PlayerState(currentEpisodeId = "bare"))
+            .also { connections += it }
         val viewModel = EpisodeViewModel(
             episodes = episodes,
             podcasts = podcasts,
@@ -300,18 +293,15 @@ class ChaptersScreenTest {
             settings = settings,
             clock = clock,
         ).also { viewModels += it }
-        composeRule.setContent {
+        robot.setContent {
             ChaptersScreen(episodeId = "bare", onBack = {}, onSeek = {}, viewModel = viewModel)
         }
 
-        composeRule.waitUntilExactlyOneExists(
-            hasText(str(R.string.title_chapters)),
-            timeoutMillis = 5_000,
-        )
-        composeRule.onNodeWithText("Cold open").assertDoesNotExist()
+        robot.awaitExactText(str(R.string.title_chapters), timeoutMillis = 5_000,)
+        robot.assertTextAbsent("Cold open")
         assertEquals(
             0,
-            composeRule.onAllNodes(hasTestTag("chapter-current-marker"), useUnmergedTree = true).fetchSemanticsNodes().size,
+            robot.tagCount("chapter-current-marker", useUnmergedTree = true),
         )
     }
 
@@ -320,9 +310,9 @@ class ChaptersScreenTest {
         seedEpisode()
         showScreen()
 
-        composeRule.onNodeWithTag("hint-bar").assertDoesNotExist()
-        composeRule.onNodeWithText(str(R.string.hint_seek)).assertDoesNotExist()
-        composeRule.onNodeWithText(str(R.string.hint_close)).assertDoesNotExist()
+        robot.assertTagAbsent("hint-bar")
+        robot.assertTextAbsent(str(R.string.hint_seek))
+        robot.assertTextAbsent(str(R.string.hint_close))
     }
 
     @Test
@@ -330,7 +320,7 @@ class ChaptersScreenTest {
         seedEpisode()
         showScreen()
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        robot.pressDirectionCenter()
 
         assertEquals(1, seeks)
     }

@@ -2,10 +2,6 @@ package com.crowleysimon.podcasts
 
 import android.content.Context
 import android.view.KeyEvent
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithText
 import androidx.test.core.app.ApplicationProvider
 import com.crowleysimon.podcasts.data.DownloadState
 import com.crowleysimon.podcasts.data.EpisodeEntity
@@ -32,6 +28,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.crowleysimon.podcasts.testing.robots.GlobalKeyMapFlowRobot
 
 /**
  * The Call key's behavioural branches through the real activity and the real
@@ -56,7 +53,7 @@ class GlobalKeyMapFlowTest {
     val codecs = testMp3CodecConfig()
 
     @get:Rule(order = 3)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val robot = GlobalKeyMapFlowRobot()
 
     @Inject
     lateinit var podcasts: PodcastRepository
@@ -171,11 +168,11 @@ class GlobalKeyMapFlowTest {
     )
 
     private fun press(keyCode: Int) {
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(keyCode) }
+        robot.runOnActivity { dispatchKey(keyCode) }
     }
 
     private fun waitHome() {
-        composeRule.waitUntilExactlyOneExists(hasText("Podcasts"), timeoutMillis = 5_000)
+        robot.awaitExactText("Podcasts", timeoutMillis = 5_000)
     }
 
     private fun isPlaying(id: String): Boolean =
@@ -188,11 +185,11 @@ class GlobalKeyMapFlowTest {
     private fun openAddUrl() {
         waitHome()
         press(KeyEvent.KEYCODE_STAR)
-        composeRule.waitUntilExactlyOneExists(hasText("1 Refresh now"), timeoutMillis = 5_000)
+        robot.awaitExactText("1 Refresh now", timeoutMillis = 5_000)
         // The numbered shortcut is focus-independent; Down presses are not,
         // because focus lands on the More list asynchronously.
         press(KeyEvent.KEYCODE_5)
-        composeRule.waitUntilExactlyOneExists(hasText("URL: ", substring = true), timeoutMillis = 5_000)
+        robot.awaitExactText("URL: ", substring = true, timeoutMillis = 5_000)
     }
 
     // ------------------------------------------------------- GK-2: resume when idle
@@ -257,7 +254,7 @@ class GlobalKeyMapFlowTest {
 
         val consumed = runCatching {
             var result = false
-            composeRule.runOnUiThread { result = composeRule.activity.dispatchKey(KeyEvent.KEYCODE_CALL) }
+            robot.runOnActivity { result = dispatchKey(KeyEvent.KEYCODE_CALL) }
             result
         }.getOrDefault(false)
         assertTrue("Call must still be consumed with nothing to resume", consumed)
@@ -268,7 +265,7 @@ class GlobalKeyMapFlowTest {
             null,
             connection.state.value.currentEpisodeId,
         )
-        composeRule.onNodeWithText("Podcasts").assertIsDisplayed()
+        robot.assertTextDisplayed("Podcasts")
     }
 
     // ------------------------------------------------- GK-4 / FC-5: the field gate
@@ -279,7 +276,7 @@ class GlobalKeyMapFlowTest {
 
         val consumed = runCatching {
             var result = false
-            composeRule.runOnUiThread { result = composeRule.activity.dispatchKey(KeyEvent.KEYCODE_CALL) }
+            robot.runOnActivity { result = dispatchKey(KeyEvent.KEYCODE_CALL) }
             result
         }.getOrDefault(false)
         assertTrue("Call must still be consumed while the field is focused", consumed)
@@ -302,7 +299,7 @@ class GlobalKeyMapFlowTest {
         // AddUrl was pushed from More, so one Back lands there — and the
         // AddUrl screen's dispose handler is what re-enables the shortcuts.
         press(KeyEvent.KEYCODE_BACK)
-        composeRule.waitUntilExactlyOneExists(hasText("1 Refresh now"), timeoutMillis = 5_000)
+        robot.awaitExactText("1 Refresh now", timeoutMillis = 5_000)
 
         press(KeyEvent.KEYCODE_CALL)
 

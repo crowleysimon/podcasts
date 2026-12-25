@@ -2,15 +2,7 @@ package com.crowleysimon.podcasts
 
 import android.content.Context
 import android.view.KeyEvent
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.hasAnyDescendant
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.isSelected
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.pressKey
+import com.crowleysimon.podcasts.testing.robots.RobotKey
 import androidx.test.core.app.ApplicationProvider
 import com.crowleysimon.podcasts.data.ChapterRepository
 import com.crowleysimon.podcasts.data.DownloadState
@@ -24,7 +16,6 @@ import com.crowleysimon.podcasts.playback.PlaybackCoordinator
 import com.crowleysimon.podcasts.playback.SleepTimerPreset
 import com.crowleysimon.podcasts.testing.PlaybackServiceRule
 import com.crowleysimon.podcasts.testing.dispatchKey
-import com.crowleysimon.podcasts.testing.pressDownUntilRowDisplayed
 import com.crowleysimon.podcasts.testing.testMp3CodecConfig
 import com.crowleysimon.podcasts.testing.writeSilenceWav
 import dagger.hilt.android.testing.HiltAndroidRule
@@ -47,6 +38,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.crowleysimon.podcasts.testing.robots.SpeedSleepAndChaptersFlowRobot
 
 /**
  * End-to-end keypad flows against the real `PlaybackService`, Hilt graph, and
@@ -72,7 +64,7 @@ class SpeedSleepAndChaptersFlowTest {
     val codecs = testMp3CodecConfig()
 
     @get:Rule(order = 3)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val robot = SpeedSleepAndChaptersFlowRobot()
 
     @Inject
     lateinit var podcasts: PodcastRepository
@@ -187,34 +179,32 @@ class SpeedSleepAndChaptersFlowTest {
     }
 
     private fun press(keyCode: Int) {
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(keyCode) }
-        composeRule.waitForIdle()
+        robot.runOnActivity { dispatchKey(keyCode) }
+        robot.waitForIdle()
     }
 
     private fun pressBack() {
-        composeRule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
-        composeRule.waitForIdle()
+        robot.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        robot.waitForIdle()
     }
 
     private fun navDown() {
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.waitForIdle()
+        robot.pressDirectionDown()
+        robot.waitForIdle()
     }
 
     private fun navUp() {
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionUp) }
-        composeRule.waitForIdle()
+        robot.pressDirectionUp()
+        robot.waitForIdle()
     }
 
     private fun navCenter() {
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitForIdle()
+        robot.pressDirectionCenter()
+        robot.waitForIdle()
     }
 
     private fun anyNodeWith(text: String, substring: Boolean = false): Boolean =
-        composeRule.onAllNodes(hasText(text, substring = substring))
-            .fetchSemanticsNodes()
-            .isNotEmpty()
+        (robot.textCount(text, substring = substring) > 0)
 
     private fun openNowPlaying() {
         check(playbackRule.pumpUntil(timeoutMs = 5_000) { anyNodeWith("Podcasts") }) {
@@ -231,16 +221,10 @@ class SpeedSleepAndChaptersFlowTest {
     private fun assertRowSelected(text: String) {
         check(
             playbackRule.pumpUntil(timeoutMs = 5_000) {
-                composeRule.onAllNodes(
-                    isSelected() and hasAnyDescendant(hasText(text)),
-                    useUnmergedTree = true,
-                ).fetchSemanticsNodes().isNotEmpty()
+                (robot.selectedRowCount(text) > 0)
             },
         ) { "row '$text' did not become selected" }
-        composeRule.onNode(
-            isSelected() and hasAnyDescendant(hasText(text)),
-            useUnmergedTree = true,
-        ).assertIsSelected()
+        robot.assertSelectedRow(text)
     }
 
     @Test
@@ -256,12 +240,9 @@ class SpeedSleepAndChaptersFlowTest {
         }
 
         // Select 1.5x (presets start at 1.0x selected; Down moves through 1.05, 1.1, 1.15, 1.2, 1.25, 1.5).
-        composeRule.pressDownUntilRowDisplayed("1.5×")
+        robot.pressDownUntilRowDisplayed("1.5×")
         while (
-            composeRule.onAllNodes(
-                isSelected() and hasAnyDescendant(hasText("1.5×")),
-                useUnmergedTree = true,
-            ).fetchSemanticsNodes().isEmpty()
+            (robot.selectedRowCount("1.5×") == 0)
         ) {
             navDown()
         }
@@ -284,12 +265,9 @@ class SpeedSleepAndChaptersFlowTest {
         check(playbackRule.pumpUntil(timeoutMs = 5_000) { anyNodeWith("Playback speed") }) {
             "SpeedPickerScreen did not reopen"
         }
-        composeRule.pressDownUntilRowDisplayed(resetLabel)
+        robot.pressDownUntilRowDisplayed(resetLabel)
         while (
-            composeRule.onAllNodes(
-                isSelected() and hasAnyDescendant(hasText(resetLabel)),
-                useUnmergedTree = true,
-            ).fetchSemanticsNodes().isEmpty()
+            (robot.selectedRowCount(resetLabel) == 0)
         ) {
             navDown()
         }
@@ -338,12 +316,9 @@ class SpeedSleepAndChaptersFlowTest {
         check(playbackRule.pumpUntil(timeoutMs = 5_000) { anyNodeWith("Sleep timer") }) {
             "SleepPickerScreen did not reopen for 5 min"
         }
-        composeRule.pressDownUntilRowDisplayed(SleepTimerPreset.FIVE.label)
+        robot.pressDownUntilRowDisplayed(SleepTimerPreset.FIVE.label)
         while (
-            composeRule.onAllNodes(
-                isSelected() and hasAnyDescendant(hasText(SleepTimerPreset.FIVE.label)),
-                useUnmergedTree = true,
-            ).fetchSemanticsNodes().isEmpty()
+            (robot.selectedRowCount(SleepTimerPreset.FIVE.label) == 0)
         ) {
             navDown()
         }
@@ -366,12 +341,9 @@ class SpeedSleepAndChaptersFlowTest {
         check(playbackRule.pumpUntil(timeoutMs = 5_000) { anyNodeWith("Sleep timer") }) {
             "SleepPickerScreen did not reopen for extend"
         }
-        composeRule.pressDownUntilRowDisplayed(extendOneLabel)
+        robot.pressDownUntilRowDisplayed(extendOneLabel)
         while (
-            composeRule.onAllNodes(
-                isSelected() and hasAnyDescendant(hasText(extendOneLabel)),
-                useUnmergedTree = true,
-            ).fetchSemanticsNodes().isEmpty()
+            (robot.selectedRowCount(extendOneLabel) == 0)
         ) {
             navDown()
         }
@@ -392,12 +364,9 @@ class SpeedSleepAndChaptersFlowTest {
         check(playbackRule.pumpUntil(timeoutMs = 5_000) { anyNodeWith("Sleep timer") }) {
             "SleepPickerScreen did not reopen for Off"
         }
-        composeRule.pressDownUntilRowDisplayed(SleepTimerPreset.OFF.label)
+        robot.pressDownUntilRowDisplayed(SleepTimerPreset.OFF.label)
         while (
-            composeRule.onAllNodes(
-                isSelected() and hasAnyDescendant(hasText(SleepTimerPreset.OFF.label)),
-                useUnmergedTree = true,
-            ).fetchSemanticsNodes().isEmpty()
+            (robot.selectedRowCount(SleepTimerPreset.OFF.label) == 0)
         ) {
             navDown()
         }
@@ -418,12 +387,9 @@ class SpeedSleepAndChaptersFlowTest {
         openNowPlaying()
 
         // Navigate down Now Playing rows to "Chapters (2)" and open it via OK.
-        composeRule.pressDownUntilRowDisplayed("Chapters (2)")
+        robot.pressDownUntilRowDisplayed("Chapters (2)")
         while (
-            composeRule.onAllNodes(
-                isSelected() and hasAnyDescendant(hasText("Chapters (2)")),
-                useUnmergedTree = true,
-            ).fetchSemanticsNodes().isEmpty()
+            (robot.selectedRowCount("Chapters (2)") == 0)
         ) {
             navDown()
         }
@@ -449,12 +415,9 @@ class SpeedSleepAndChaptersFlowTest {
 
         // Re-open ChaptersScreen (Now Playing resets focus to Transport on re-entry),
         // highlight chapter 2, and press OK to seek.
-        composeRule.pressDownUntilRowDisplayed("Chapters (2)")
+        robot.pressDownUntilRowDisplayed("Chapters (2)")
         while (
-            composeRule.onAllNodes(
-                isSelected() and hasAnyDescendant(hasText("Chapters (2)")),
-                useUnmergedTree = true,
-            ).fetchSemanticsNodes().isEmpty()
+            (robot.selectedRowCount("Chapters (2)") == 0)
         ) {
             navDown()
         }

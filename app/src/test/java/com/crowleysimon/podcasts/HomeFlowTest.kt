@@ -1,21 +1,8 @@
 package com.crowleysimon.podcasts
 
 import android.view.KeyEvent
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsFocused
-import androidx.compose.ui.test.assertIsNotSelected
-import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.getUnclippedBoundsInRoot
-import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.pressKey
+import com.crowleysimon.podcasts.testing.robots.RobotKey
 import com.crowleysimon.podcasts.data.DownloadState
 import com.crowleysimon.podcasts.data.EpisodeEntity
 import com.crowleysimon.podcasts.data.PodcastRepository
@@ -36,6 +23,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.crowleysimon.podcasts.testing.robots.HomeFlowRobot
 
 @HiltAndroidTest
 @RunWith(RobolectricTestRunner::class)
@@ -45,7 +33,7 @@ class HomeFlowTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val robot = HomeFlowRobot()
 
     @Inject
     lateinit var podcasts: PodcastRepository
@@ -121,116 +109,107 @@ class HomeFlowTest {
 
     @Test
     fun dpadOpensEpisode() {
-        composeRule.onNodeWithText("Podcasts").assertIsDisplayed()
-        composeRule.waitUntilExactlyOneExists(hasText(EPISODE_TITLE), timeoutMillis = 5_000)
+        robot.assertTextDisplayed("Podcasts")
+        robot.awaitExactText(EPISODE_TITLE, timeoutMillis = 5_000)
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        robot.pressDirectionDown()
+        robot.pressDirectionCenter()
 
-        composeRule.waitUntilDoesNotExist(hasText("Podcasts"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText(EPISODE_TITLE).assertIsDisplayed()
-        composeRule.onNodeWithText(SHOW_TITLE, substring = true).assertIsDisplayed()
+        robot.awaitAbsentText("Podcasts", timeoutMillis = 5_000)
+        robot.assertTextDisplayed(EPISODE_TITLE)
+        robot.assertTextDisplayed(SHOW_TITLE, substring = true)
     }
 
     @Test
     fun poundOpensTheEmptyPlayerWhenNothingIsPlaying() {
-        composeRule.onNodeWithText("Podcasts").assertIsDisplayed()
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_POUND) }
+        robot.assertTextDisplayed("Podcasts")
+        robot.dispatchKey(KeyEvent.KEYCODE_POUND)
 
-        composeRule.waitUntilExactlyOneExists(hasText("Now Playing"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("Nothing is playing").assertIsDisplayed()
+        robot.awaitExactText("Now Playing", timeoutMillis = 5_000)
+        robot.assertTextDisplayed("Nothing is playing")
 
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_POUND) }
-        composeRule.waitUntilExactlyOneExists(hasText("Podcasts"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("Podcasts").assertIsDisplayed()
+        robot.dispatchKey(KeyEvent.KEYCODE_POUND)
+        robot.awaitExactText("Podcasts", timeoutMillis = 5_000)
+        robot.assertTextDisplayed("Podcasts")
     }
 
     @Test
     fun moreOpensSearch() {
-        composeRule.onNodeWithText("Podcasts").assertIsDisplayed()
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_STAR) }
+        robot.assertTextDisplayed("Podcasts")
+        robot.dispatchKey(KeyEvent.KEYCODE_STAR)
 
-        composeRule.waitUntilDoesNotExist(hasText("Podcasts"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("9 Search").performClick()
+        robot.awaitAbsentText("Podcasts", timeoutMillis = 5_000)
+        robot.clickText("9 Search")
 
-        composeRule.waitUntilExactlyOneExists(
-            hasText("Search: ", substring = true),
-            timeoutMillis = 5_000,
-        )
-        composeRule.onNodeWithText("Search: ", substring = true).assertIsDisplayed()
+        robot.awaitExactText("Search: ", substring = true, timeoutMillis = 5_000,)
+        robot.assertTextDisplayed("Search: ", substring = true)
     }
 
     @Test
     fun starOpensMore() {
-        composeRule.onNodeWithText("Podcasts").assertIsDisplayed()
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_STAR) }
+        robot.assertTextDisplayed("Podcasts")
+        robot.dispatchKey(KeyEvent.KEYCODE_STAR)
 
-        composeRule.waitUntilDoesNotExist(hasText("Podcasts"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("More").assertIsDisplayed()
+        robot.awaitAbsentText("Podcasts", timeoutMillis = 5_000)
+        robot.assertTextDisplayed("More")
     }
 
     @Test
     fun rightSwitchesToNewReleases() {
         seedInProgressEpisode()
-        composeRule.waitUntilExactlyOneExists(hasText(IN_PROGRESS_TITLE), timeoutMillis = 5_000)
-        composeRule.onNodeWithText(EPISODE_TITLE).assertDoesNotExist()
+        robot.awaitExactText(IN_PROGRESS_TITLE, timeoutMillis = 5_000)
+        robot.assertTextAbsent(EPISODE_TITLE)
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
+        robot.pressDirectionRight()
 
-        composeRule.waitUntilExactlyOneExists(hasText(EPISODE_TITLE), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("New releases").assertIsSelected()
+        robot.awaitExactText(EPISODE_TITLE, timeoutMillis = 5_000)
+        robot.assertTextSelected("New releases")
     }
 
     @Test
     fun leftReturnsToInProgress() {
         seedInProgressEpisode()
-        composeRule.waitUntilExactlyOneExists(hasText(IN_PROGRESS_TITLE), timeoutMillis = 5_000)
+        robot.awaitExactText(IN_PROGRESS_TITLE, timeoutMillis = 5_000)
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
-        composeRule.waitUntilExactlyOneExists(hasText(EPISODE_TITLE), timeoutMillis = 5_000)
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionLeft) }
+        robot.pressDirectionRight()
+        robot.awaitExactText(EPISODE_TITLE, timeoutMillis = 5_000)
+        robot.pressDirectionLeft()
 
-        composeRule.waitUntilDoesNotExist(hasText(EPISODE_TITLE), timeoutMillis = 5_000)
-        composeRule.onNodeWithText(IN_PROGRESS_TITLE).assertIsDisplayed()
-        composeRule.onNodeWithText("In progress").assertIsSelected()
+        robot.awaitAbsentText(EPISODE_TITLE, timeoutMillis = 5_000)
+        robot.assertTextDisplayed(IN_PROGRESS_TITLE)
+        robot.assertTextSelected("In progress")
     }
 
     @Test
     fun tappingATabSwitchesLists() {
         seedInProgressEpisode()
-        composeRule.waitUntilExactlyOneExists(hasText(IN_PROGRESS_TITLE), timeoutMillis = 5_000)
+        robot.awaitExactText(IN_PROGRESS_TITLE, timeoutMillis = 5_000)
 
-        composeRule.onNodeWithText("New releases").performClick()
+        robot.clickText("New releases")
 
-        composeRule.waitUntilExactlyOneExists(hasText(EPISODE_TITLE), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("New releases").assertIsSelected()
+        robot.awaitExactText(EPISODE_TITLE, timeoutMillis = 5_000)
+        robot.assertTextSelected("New releases")
     }
 
     @Test
     fun emptyInProgressTabShowsItsMessage() {
-        composeRule.waitUntilExactlyOneExists(hasText(EPISODE_TITLE), timeoutMillis = 5_000)
+        robot.awaitExactText(EPISODE_TITLE, timeoutMillis = 5_000)
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionLeft) }
+        robot.pressDirectionLeft()
 
-        composeRule.waitUntilExactlyOneExists(
-            hasText("Nothing in progress — episodes you start show up here"),
-            timeoutMillis = 5_000,
-        )
-        composeRule.onNodeWithText("Press ► for New releases").assertIsDisplayed()
+        robot.awaitExactText("Nothing in progress — episodes you start show up here", timeoutMillis = 5_000,)
+        robot.assertTextDisplayed("Press ► for New releases")
     }
 
     @Test
     fun emptyListsHideThePrimaryHintAndRestoreItWithRows() {
         runBlocking { database.clearAllTables() }
-        composeRule.waitUntilExactlyOneExists(
-            hasText("No podcasts yet — open More to search or add a feed URL"),
-            timeoutMillis = 5_000,
-        )
+        robot.awaitExactText("No podcasts yet — open More to search or add a feed URL", timeoutMillis = 5_000,)
         // Fresh install: there is nothing to open, so OK must not promise an action.
-        composeRule.onNodeWithTag("hint-OK").assertDoesNotExist()
-        composeRule.onNodeWithText("Open").assertDoesNotExist()
-        composeRule.onNodeWithText("Player").assertIsDisplayed()
-        composeRule.onNodeWithText("More").assertIsDisplayed()
+        robot.assertTagAbsent("hint-OK")
+        robot.assertTextAbsent("Open")
+        robot.assertTextDisplayed("Player")
+        robot.assertTextDisplayed("More")
 
         runBlocking {
             podcasts.addPodcast(
@@ -243,64 +222,58 @@ class HomeFlowTest {
             )
             seedEpisode(EPISODE_ID, EPISODE_TITLE, publishedAt = 1_000)
         }
-        composeRule.waitUntilExactlyOneExists(hasText(EPISODE_TITLE), timeoutMillis = 5_000)
+        robot.awaitExactText(EPISODE_TITLE, timeoutMillis = 5_000)
         // A row exists again, so OK Open is a real action.
-        composeRule.onNodeWithTag("hint-OK").assertExists()
-        composeRule.onNodeWithText("Open").assertIsDisplayed()
-        composeRule.onNodeWithText("More").assertIsDisplayed()
+        robot.assertTagExists("hint-OK")
+        robot.assertTextDisplayed("Open")
+        robot.assertTextDisplayed("More")
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionLeft) }
-        composeRule.waitUntilExactlyOneExists(
-            hasText("Nothing in progress — episodes you start show up here"),
-            timeoutMillis = 5_000,
-        )
+        robot.pressDirectionLeft()
+        robot.awaitExactText("Nothing in progress — episodes you start show up here", timeoutMillis = 5_000,)
         // The empty tab offers the tab switch that actually works, not a dead OK.
-        composeRule.onNodeWithTag("hint-OK").assertDoesNotExist()
-        composeRule.onNodeWithTag("hint-►").assertExists()
-        composeRule.onNodeWithText("Open").assertDoesNotExist()
-        composeRule.onNodeWithText("More").assertIsDisplayed()
+        robot.assertTagAbsent("hint-OK")
+        robot.assertTagExists("hint-►")
+        robot.assertTextAbsent("Open")
+        robot.assertTextDisplayed("More")
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
-        composeRule.waitUntilExactlyOneExists(hasText(EPISODE_TITLE), timeoutMillis = 5_000)
-        composeRule.onNodeWithTag("hint-OK").assertExists()
+        robot.pressDirectionRight()
+        robot.awaitExactText(EPISODE_TITLE, timeoutMillis = 5_000)
+        robot.assertTagExists("hint-OK")
 
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_STAR) }
-        composeRule.waitUntilExactlyOneExists(hasText("2 Queue"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("2 Queue").performClick()
-        composeRule.waitUntilExactlyOneExists(
-            hasText("Queue is empty — use Add to queue on an episode"),
-            timeoutMillis = 5_000,
-        )
-        composeRule.waitForIdle()
+        robot.dispatchKey(KeyEvent.KEYCODE_STAR)
+        robot.awaitExactText("2 Queue", timeoutMillis = 5_000)
+        robot.clickText("2 Queue")
+        robot.awaitExactText("Queue is empty — use Add to queue on an episode", timeoutMillis = 5_000,)
+        robot.waitForIdle()
         // An empty queue has nothing to choose.
-        composeRule.onNodeWithTag("hint-OK").assertDoesNotExist()
-        composeRule.onNodeWithText("Choose").assertDoesNotExist()
-        composeRule.onNodeWithText("Player").assertIsDisplayed()
-        composeRule.onNodeWithText("More").assertIsDisplayed()
+        robot.assertTagAbsent("hint-OK")
+        robot.assertTextAbsent("Choose")
+        robot.assertTextDisplayed("Player")
+        robot.assertTextDisplayed("More")
 
         runBlocking { queue.enqueue(EPISODE_ID) }
-        composeRule.waitUntilExactlyOneExists(hasText(EPISODE_TITLE), timeoutMillis = 5_000)
-        composeRule.onNodeWithTag("hint-OK").assertExists()
-        composeRule.onNodeWithText("Choose").assertIsDisplayed()
-        composeRule.onNodeWithText("Player").assertIsDisplayed()
-        composeRule.onNodeWithText("More").assertIsDisplayed()
+        robot.awaitExactText(EPISODE_TITLE, timeoutMillis = 5_000)
+        robot.assertTagExists("hint-OK")
+        robot.assertTextDisplayed("Choose")
+        robot.assertTextDisplayed("Player")
+        robot.assertTextDisplayed("More")
     }
 
     @Test
     fun oneRowTabsDoNotShowTheHint() {
         seedInProgressEpisode()
-        composeRule.waitUntilExactlyOneExists(hasText(IN_PROGRESS_TITLE), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("In progress").assertIsSelected()
+        robot.awaitExactText(IN_PROGRESS_TITLE, timeoutMillis = 5_000)
+        robot.assertTextSelected("In progress")
 
-        composeRule.onNodeWithText("Press ► for New releases").assertDoesNotExist()
+        robot.assertTextAbsent("Press ► for New releases")
     }
 
     @Test
     fun defaultTabIsNewReleasesWhenNothingIsInProgress() {
-        composeRule.waitUntilExactlyOneExists(hasText(EPISODE_TITLE), timeoutMillis = 5_000)
+        robot.awaitExactText(EPISODE_TITLE, timeoutMillis = 5_000)
 
-        composeRule.onNodeWithText("New releases").assertIsSelected()
-        composeRule.onNodeWithText("In progress").assertIsNotSelected()
+        robot.assertTextSelected("New releases")
+        robot.assertTextNotSelected("In progress")
     }
 
     @Test
@@ -309,18 +282,15 @@ class HomeFlowTest {
             val podcast = database.podcastDao().activePodcasts().first()
             database.podcastDao().upsertPodcast(podcast.copy(lastResult = "error"))
         }
-        composeRule.waitUntilExactlyOneExists(
-            hasText("Some shows failed to refresh — OK to retry"),
-            timeoutMillis = 5_000,
-        )
+        robot.awaitExactText("Some shows failed to refresh — OK to retry", timeoutMillis = 5_000,)
         val before = (refresher as FakeRefresher).calls
 
-        composeRule.onNodeWithTag("home-list").assertIsFocused()
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionUp) }
-        composeRule.onNodeWithText("Some shows failed to refresh — OK to retry").assertIsFocused()
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        robot.assertTagFocused("home-list")
+        robot.pressDirectionUp()
+        robot.assertTextFocused("Some shows failed to refresh — OK to retry")
+        robot.pressDirectionCenter()
 
-        composeRule.waitUntil(timeoutMillis = 5_000) {
+        robot.waitUntil(timeoutMillis = 5_000) {
             (refresher as FakeRefresher).calls > before
         }
     }
@@ -328,45 +298,45 @@ class HomeFlowTest {
     @Test
     fun downWrapsFromTheLastRowToTheFirst() {
         seedNewestEpisode()
-        composeRule.waitUntilExactlyOneExists(hasText(NEWEST_TITLE), timeoutMillis = 5_000)
+        robot.awaitExactText(NEWEST_TITLE, timeoutMillis = 5_000)
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        robot.pressDirectionDown()
+        robot.pressDirectionDown()
+        robot.pressDirectionCenter()
 
-        composeRule.waitUntilDoesNotExist(hasText("Podcasts"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText(NEWEST_TITLE).assertIsDisplayed()
+        robot.awaitAbsentText("Podcasts", timeoutMillis = 5_000)
+        robot.assertTextDisplayed(NEWEST_TITLE)
     }
 
     @Test
     fun upWrapsFromTheFirstRowToTheLast() {
         seedNewestEpisode()
-        composeRule.waitUntilExactlyOneExists(hasText(NEWEST_TITLE), timeoutMillis = 5_000)
+        robot.awaitExactText(NEWEST_TITLE, timeoutMillis = 5_000)
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionUp) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        robot.pressDirectionUp()
+        robot.pressDirectionCenter()
 
-        composeRule.waitUntilDoesNotExist(hasText("Podcasts"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText(EPISODE_TITLE).assertIsDisplayed()
+        robot.awaitAbsentText("Podcasts", timeoutMillis = 5_000)
+        robot.assertTextDisplayed(EPISODE_TITLE)
     }
 
     @Test
     fun moreRestoresTheShortcutRowAfterBack() {
-        composeRule.waitUntilExactlyOneExists(hasText("Podcasts"), timeoutMillis = 5_000)
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_STAR) }
-        composeRule.waitUntilExactlyOneExists(hasText("4 Downloads"), timeoutMillis = 5_000)
+        robot.awaitExactText("Podcasts", timeoutMillis = 5_000)
+        robot.dispatchKey(KeyEvent.KEYCODE_STAR)
+        robot.awaitExactText("4 Downloads", timeoutMillis = 5_000)
 
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_4) }
-        composeRule.waitUntilExactlyOneExists(hasText("Downloads", substring = false), timeoutMillis = 5_000)
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodes(hasText("4 Downloads")).fetchSemanticsNodes().isEmpty()
+        robot.runOnActivity { dispatchKey(KeyEvent.KEYCODE_4) }
+        robot.awaitExactText("Downloads", substring = false, timeoutMillis = 5_000)
+        robot.waitUntil(timeoutMillis = 5_000) {
+            (robot.textCount("4 Downloads") == 0)
         }
 
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_BACK) }
-        composeRule.waitUntilExactlyOneExists(hasText("4 Downloads"), timeoutMillis = 5_000)
+        robot.runOnActivity { dispatchKey(KeyEvent.KEYCODE_BACK) }
+        robot.awaitExactText("4 Downloads", timeoutMillis = 5_000)
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("Downloads", substring = false), timeoutMillis = 5_000)
+        robot.pressDirectionCenter()
+        robot.awaitExactText("Downloads", substring = false, timeoutMillis = 5_000)
     }
 
     @Test
@@ -375,19 +345,19 @@ class HomeFlowTest {
             seedEpisode("e2", "Second episode", publishedAt = 2_000)
             seedEpisode("e3", "Third episode", publishedAt = 3_000)
         }
-        composeRule.waitUntilExactlyOneExists(hasText("Third episode"), timeoutMillis = 5_000)
+        robot.awaitExactText("Third episode", timeoutMillis = 5_000)
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("Show notes"), timeoutMillis = 5_000)
+        robot.pressDirectionDown()
+        robot.pressDirectionCenter()
+        robot.awaitExactText("Show notes", timeoutMillis = 5_000)
 
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_BACK) }
-        composeRule.waitUntilExactlyOneExists(hasText("Third episode"), timeoutMillis = 5_000)
+        robot.runOnActivity { dispatchKey(KeyEvent.KEYCODE_BACK) }
+        robot.awaitExactText("Third episode", timeoutMillis = 5_000)
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilDoesNotExist(hasText("Podcasts"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("Second episode").assertIsDisplayed()
-        composeRule.onNodeWithText("Third episode").assertDoesNotExist()
+        robot.pressDirectionCenter()
+        robot.awaitAbsentText("Podcasts", timeoutMillis = 5_000)
+        robot.assertTextDisplayed("Second episode")
+        robot.assertTextAbsent("Third episode")
     }
 
     private fun seedInProgressEpisode() {
@@ -405,14 +375,11 @@ class HomeFlowTest {
     @Test
     fun theEmptyStateKeepsTheHintBarAtTheBottom() {
         runBlocking { database.clearAllTables() }
-        composeRule.waitUntilExactlyOneExists(
-            hasText("No podcasts yet — open More to search or add a feed URL"),
-            timeoutMillis = 5_000,
-        )
-        composeRule.onNodeWithText("Press ► for New releases").assertDoesNotExist()
+        robot.awaitExactText("No podcasts yet — open More to search or add a feed URL", timeoutMillis = 5_000,)
+        robot.assertTextAbsent("Press ► for New releases")
 
-        val root = composeRule.onRoot().getUnclippedBoundsInRoot()
-        val hint = composeRule.onNodeWithText("More").getUnclippedBoundsInRoot()
+        val root = robot.rootBounds()
+        val hint = robot.textBounds("More")
 
         assertTrue(
             "hint bottom ${hint.bottom} should sit near the root bottom ${root.bottom}",

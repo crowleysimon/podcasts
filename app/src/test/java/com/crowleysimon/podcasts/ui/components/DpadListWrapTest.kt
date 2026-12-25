@@ -7,29 +7,24 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.pressKey
+import com.crowleysimon.podcasts.testing.robots.RobotKey
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import com.crowleysimon.podcasts.testing.robots.DpadListWrapRobot
 
 @RunWith(RobolectricTestRunner::class)
 class DpadListWrapTest {
     @get:Rule
-    val composeRule = createComposeRule()
+    val robot = DpadListWrapRobot()
 
     private fun setList(
         items: List<String>,
         wrapUp: Boolean = true,
         selectable: (String) -> Boolean = { true },
     ) {
-        composeRule.setContent {
+        robot.setContent {
             var selected by remember { mutableIntStateOf(0) }
             DpadList(
                 items = items,
@@ -45,74 +40,74 @@ class DpadListWrapTest {
         }
     }
 
-    private fun press(key: Key) {
-        composeRule.onRoot().performKeyInput { pressKey(key) }
+    private fun press(key: RobotKey) {
+        robot.pressKey(key)
     }
 
     @Test
     fun `down at the last row wraps to the first`() {
         setList(listOf("a", "b", "c"))
 
-        press(Key.DirectionDown)
-        press(Key.DirectionDown)
-        press(Key.DirectionDown)
+        press(RobotKey.DirectionDown)
+        press(RobotKey.DirectionDown)
+        press(RobotKey.DirectionDown)
 
-        composeRule.onNodeWithText("a focused").assertIsDisplayed()
+        robot.assertTextDisplayed("a focused")
     }
 
     @Test
     fun `up at the first row wraps to the last`() {
         setList(listOf("a", "b", "c"))
 
-        press(Key.DirectionUp)
+        press(RobotKey.DirectionUp)
 
-        composeRule.onNodeWithText("c focused").assertIsDisplayed()
+        robot.assertTextDisplayed("c focused")
     }
 
     @Test
     fun `up at the first row does not wrap when wrapUp is false`() {
         setList(listOf("a", "b", "c"), wrapUp = false)
 
-        press(Key.DirectionUp)
+        press(RobotKey.DirectionUp)
 
-        composeRule.onNodeWithText("a focused").assertIsDisplayed()
-        composeRule.onNodeWithText("c focused").assertDoesNotExist()
+        robot.assertTextDisplayed("a focused")
+        robot.assertTextAbsent("c focused")
     }
 
     @Test
     fun `down wraps past a non-selectable last row`() {
         setList(listOf("a", "b", "c"), selectable = { it != "c" })
 
-        press(Key.DirectionDown)
-        press(Key.DirectionDown)
+        press(RobotKey.DirectionDown)
+        press(RobotKey.DirectionDown)
 
-        composeRule.onNodeWithText("a focused").assertIsDisplayed()
+        robot.assertTextDisplayed("a focused")
     }
 
     @Test
     fun `up wraps past a non-selectable first row`() {
         setList(listOf("a", "b", "c"), selectable = { it != "a" })
 
-        press(Key.DirectionUp)
+        press(RobotKey.DirectionUp)
 
-        composeRule.onNodeWithText("c focused").assertIsDisplayed()
+        robot.assertTextDisplayed("c focused")
     }
 
     @Test
     fun `a single row list does not crash on wrap`() {
         setList(listOf("a"))
 
-        press(Key.DirectionDown)
-        press(Key.DirectionUp)
+        press(RobotKey.DirectionDown)
+        press(RobotKey.DirectionUp)
 
-        composeRule.onNodeWithText("a focused").assertIsDisplayed()
+        robot.assertTextDisplayed("a focused")
     }
 
     @Test
     fun `an empty list does not crash on wrap`() {
         setList(emptyList())
 
-        press(Key.DirectionDown)
-        press(Key.DirectionUp)
+        press(RobotKey.DirectionDown)
+        press(RobotKey.DirectionUp)
     }
 }

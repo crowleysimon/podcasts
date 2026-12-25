@@ -1,12 +1,6 @@
 package com.crowleysimon.podcasts
 
 import android.view.KeyEvent
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsNotSelected
-import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithText
 import com.crowleysimon.podcasts.data.DownloadState
 import com.crowleysimon.podcasts.data.EpisodeEntity
 import com.crowleysimon.podcasts.data.PodcastRepository
@@ -31,6 +25,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.crowleysimon.podcasts.testing.robots.KeyEventFlowRobot
 
 /**
  * Real key events through the real `MainActivity`, including *held* keys.
@@ -56,7 +51,7 @@ class KeyEventFlowTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val robot = KeyEventFlowRobot()
 
     @Inject
     lateinit var podcasts: PodcastRepository
@@ -135,8 +130,8 @@ class KeyEventFlowTest {
     }
 
     private fun press(keyCode: Int, repeatCount: Int = 0) {
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(keyCode, repeatCount) }
-        composeRule.waitForIdle()
+        robot.runOnActivity { dispatchKey(keyCode, repeatCount) }
+        robot.waitForIdle()
     }
 
     /**
@@ -148,21 +143,21 @@ class KeyEventFlowTest {
      */
     private fun hold(keyCode: Int, repeats: Int) {
         for (event in holdKeyEvents(keyCode, repeats)) {
-            composeRule.runOnUiThread { composeRule.activity.dispatchKeyEvent(event) }
-            composeRule.waitForIdle()
+            robot.runOnActivity { dispatchKeyEvent(event) }
+            robot.waitForIdle()
         }
     }
 
     private fun waitHome() {
-        composeRule.waitUntilExactlyOneExists(hasText("Podcasts"), timeoutMillis = 5_000)
+        robot.awaitExactText("Podcasts", timeoutMillis = 5_000)
     }
 
     private fun openEpisode() {
         waitHome()
-        composeRule.waitUntilExactlyOneExists(hasText(EPISODE_TITLE), timeoutMillis = 5_000)
-        composeRule.onNodeWithText(EPISODE_TITLE).assertIsDisplayed()
+        robot.awaitExactText(EPISODE_TITLE, timeoutMillis = 5_000)
+        robot.assertTextDisplayed(EPISODE_TITLE)
         press(KeyEvent.KEYCODE_DPAD_CENTER)
-        composeRule.waitUntilExactlyOneExists(hasText("1 Play/Resume"), timeoutMillis = 5_000)
+        robot.awaitExactText("1 Play/Resume", timeoutMillis = 5_000)
     }
 
     // --------------------------------------------------------- a single press
@@ -171,10 +166,10 @@ class KeyEventFlowTest {
     fun okOnAFocusedRowActsOnce() {
         openEpisode()
 
-        composeRule.waitUntilDoesNotExist(hasText("Podcasts"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText(EPISODE_TITLE).assertIsDisplayed()
-        composeRule.onNodeWithText(SHOW_TITLE, substring = true).assertIsDisplayed()
-        composeRule.onNodeWithText("1 Play/Resume").assertIsDisplayed()
+        robot.awaitAbsentText("Podcasts", timeoutMillis = 5_000)
+        robot.assertTextDisplayed(EPISODE_TITLE)
+        robot.assertTextDisplayed(SHOW_TITLE, substring = true)
+        robot.assertTextDisplayed("1 Play/Resume")
     }
 
     @Test
@@ -182,8 +177,8 @@ class KeyEventFlowTest {
         openEpisode()
 
         press(KeyEvent.KEYCODE_BACK)
-        composeRule.waitUntilExactlyOneExists(hasText(EPISODE_TITLE), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("1 Play/Resume").assertDoesNotExist()
+        robot.awaitExactText(EPISODE_TITLE, timeoutMillis = 5_000)
+        robot.assertTextAbsent("1 Play/Resume")
 
         press(KeyEvent.KEYCODE_BACK)
         waitHome()
@@ -191,7 +186,7 @@ class KeyEventFlowTest {
         // One more Back on the root must not leave the app.
         press(KeyEvent.KEYCODE_BACK)
         waitHome()
-        composeRule.onNodeWithText(EPISODE_TITLE).assertIsDisplayed()
+        robot.assertTextDisplayed(EPISODE_TITLE)
     }
 
     @Test
@@ -205,12 +200,12 @@ class KeyEventFlowTest {
         assertConsumed(keyConsumed(KeyEvent.KEYCODE_CALL), "Call at the root")
 
         assertConsumed(keyConsumed(KeyEvent.KEYCODE_STAR), "* at the root")
-        composeRule.waitUntilExactlyOneExists(hasText("More"), timeoutMillis = 5_000)
+        robot.awaitExactText("More", timeoutMillis = 5_000)
         press(KeyEvent.KEYCODE_BACK)
         waitHome()
 
         assertConsumed(keyConsumed(KeyEvent.KEYCODE_POUND), "# at the root")
-        composeRule.waitUntilExactlyOneExists(hasText("Now Playing"), timeoutMillis = 5_000)
+        robot.awaitExactText("Now Playing", timeoutMillis = 5_000)
         press(KeyEvent.KEYCODE_BACK)
         waitHome()
 
@@ -220,16 +215,16 @@ class KeyEventFlowTest {
         // Assert the consequence instead: the root Back leaves the app, because the
         // root is the last screen and the activity is the task's last activity.
         press(KeyEvent.KEYCODE_BACK)
-        assertTrue("Back at the root must finish the activity", composeRule.activity.isFinishing)
+        assertTrue("Back at the root must finish the activity", robot.isFinishing())
     }
 
     /** [keyCode], returning whether the app consumed the press. */
     private fun keyConsumed(keyCode: Int, repeatCount: Int = 0): Boolean {
         var consumed = false
-        composeRule.runOnUiThread {
-            consumed = composeRule.activity.dispatchKey(keyCode, repeatCount)
+        robot.runOnActivity {
+            consumed = dispatchKey(keyCode, repeatCount)
         }
-        composeRule.waitForIdle()
+        robot.waitForIdle()
         return consumed
     }
 
@@ -243,13 +238,13 @@ class KeyEventFlowTest {
         // First a plain press, to prove the path works at all and to measure one
         // firing; the hold below is then measured against it.
         press(KeyEvent.KEYCODE_DPAD_CENTER)
-        composeRule.waitUntil(timeoutMillis = 5_000) {
+        robot.waitUntil(timeoutMillis = 5_000) {
             fakeRefresher.calls == before + 1
         }
         val afterOne = fakeRefresher.calls
 
         hold(KeyEvent.KEYCODE_DPAD_CENTER, repeats = 3)
-        composeRule.waitUntil(timeoutMillis = 5_000) {
+        robot.waitUntil(timeoutMillis = 5_000) {
             fakeRefresher.calls > afterOne
         }
         settle()
@@ -281,13 +276,13 @@ class KeyEventFlowTest {
     @Test
     fun aHeldNumberShortcutTogglesMarkPlayedExactlyOnce() {
         openEpisode()
-        composeRule.onNodeWithText("4 Mark played").assertIsDisplayed()
+        robot.assertTextDisplayed("4 Mark played")
 
         // "Mark played" is a toggle, so a second firing would show up in Room.
         hold(KeyEvent.KEYCODE_4, repeats = 3)
 
-        composeRule.waitUntilExactlyOneExists(hasText("4 Mark unplayed"), timeoutMillis = 5_000)
-        composeRule.waitUntil(timeoutMillis = 5_000) {
+        robot.awaitExactText("4 Mark unplayed", timeoutMillis = 5_000)
+        robot.waitUntil(timeoutMillis = 5_000) {
             runBlocking { database.podcastDao().getEpisode(EPISODE_ID)?.played == true }
         }
         settle()
@@ -307,10 +302,10 @@ class KeyEventFlowTest {
         // list, so still being on Now Playing proves exactly one of them acted.
         hold(KeyEvent.KEYCODE_POUND, repeats = 3)
 
-        composeRule.waitUntilExactlyOneExists(hasText("Now Playing"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("Nothing is playing").assertIsDisplayed()
+        robot.awaitExactText("Now Playing", timeoutMillis = 5_000)
+        robot.assertTextDisplayed("Nothing is playing")
         settle()
-        composeRule.onNodeWithText("Now Playing").assertIsDisplayed()
+        robot.assertTextDisplayed("Now Playing")
     }
 
     @Test
@@ -327,16 +322,16 @@ class KeyEventFlowTest {
         // back on the root there.
         hold(KeyEvent.KEYCODE_STAR, repeats = 3)
 
-        composeRule.waitUntilExactlyOneExists(hasText("More"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("1 Refresh now").assertIsDisplayed()
+        robot.awaitExactText("More", timeoutMillis = 5_000)
+        robot.assertTextDisplayed("1 Refresh now")
         settle()
 
         press(KeyEvent.KEYCODE_BACK)
         waitHome()
-        composeRule.onNodeWithText(EPISODE_TITLE).assertIsDisplayed()
+        robot.assertTextDisplayed(EPISODE_TITLE)
 
         // And the root is where we are, not a second More.
-        composeRule.onNodeWithText("1 Refresh now").assertDoesNotExist()
+        robot.assertTextAbsent("1 Refresh now")
     }
 
     // -------------------------------------------------------- held navigation
@@ -344,7 +339,7 @@ class KeyEventFlowTest {
     @Test
     fun heldDirectionsMoveFocusOnEveryEvent() {
         openEpisode()
-        composeRule.onNodeWithText("1 Play/Resume").assertIsDisplayed()
+        robot.assertTextDisplayed("1 Play/Resume")
 
         // Three DOWN events must move three rows, landing on "4 Mark played".
         // Two events would have landed on "3 Download" and queued a download
@@ -352,7 +347,7 @@ class KeyEventFlowTest {
         hold(KeyEvent.KEYCODE_DPAD_DOWN, repeats = 2)
         press(KeyEvent.KEYCODE_DPAD_CENTER)
 
-        composeRule.waitUntilExactlyOneExists(hasText("4 Mark unplayed"), timeoutMillis = 5_000)
+        robot.awaitExactText("4 Mark unplayed", timeoutMillis = 5_000)
         assertTrue(
             "every repeat of a direction must move focus",
             runBlocking { database.podcastDao().getEpisode(EPISODE_ID)?.played == true },
@@ -378,13 +373,13 @@ class KeyEventFlowTest {
             )
         }
         waitHome()
-        composeRule.waitUntilExactlyOneExists(hasText(IN_PROGRESS_TITLE), timeoutMillis = 5_000)
+        robot.awaitExactText(IN_PROGRESS_TITLE, timeoutMillis = 5_000)
         // Selection, not row presence, is what says which tab is showing: the
         // outgoing tab's rows stay in the tree for the length of the swap
         // transition, so a `assertDoesNotExist` on the other tab's row would be
         // asserting on animation timing rather than on key repeat.
-        composeRule.onNodeWithText("In progress").assertIsSelected()
-        composeRule.onNodeWithText("New releases").assertIsNotSelected()
+        robot.assertTextSelected("In progress")
+        robot.assertTextNotSelected("New releases")
 
         // One press crosses to the other tab. Polled, not asserted bare:
         // press() already idles, but the tab swap is a recomposition of the
@@ -393,10 +388,10 @@ class KeyEventFlowTest {
         // the held step below does for the same reason, and the poll is the
         // assertion -- a press that did not cross times out and fails.
         press(KeyEvent.KEYCODE_DPAD_RIGHT)
-        composeRule.waitUntil(timeoutMillis = 5_000) { tabSelected("New releases") }
+        robot.waitUntil(timeoutMillis = 5_000) { tabSelected("New releases") }
 
-        composeRule.onNodeWithText("New releases").assertIsSelected()
-        composeRule.onNodeWithText("In progress").assertIsNotSelected()
+        robot.assertTextSelected("New releases")
+        robot.assertTextNotSelected("In progress")
 
         // A held Right is *not* guarded, so both events of a two-event hold cross
         // again: two crossings of a two-tab switch, back where this hold started.
@@ -415,14 +410,14 @@ class KeyEventFlowTest {
         // condition that reads a counter or the DB needs a pump, either inside
         // the condition or from the action immediately before it (a `press`/`hold`
         // helper that calls `waitForIdle`).
-        composeRule.waitUntil(timeoutMillis = 5_000) { tabSelected("New releases") }
+        robot.waitUntil(timeoutMillis = 5_000) { tabSelected("New releases") }
 
-        composeRule.onNodeWithText("New releases").assertIsSelected()
-        composeRule.onNodeWithText("In progress").assertIsNotSelected()
+        robot.assertTextSelected("New releases")
+        robot.assertTextNotSelected("In progress")
     }
 
     private fun tabSelected(label: String): Boolean = runCatching {
-        composeRule.onNodeWithText(label).assertIsSelected()
+        robot.assertTextSelected(label)
         true
     }.getOrDefault(false)
 
@@ -433,12 +428,9 @@ class KeyEventFlowTest {
             val podcast = database.podcastDao().activePodcasts().first()
             database.podcastDao().upsertPodcast(podcast.copy(lastResult = "error"))
         }
-        composeRule.waitUntilExactlyOneExists(
-            hasText(REFRESH_BANNER),
-            timeoutMillis = 5_000,
-        )
+        robot.awaitExactText(REFRESH_BANNER, timeoutMillis = 5_000,)
         press(KeyEvent.KEYCODE_DPAD_UP)
-        composeRule.onNodeWithText(REFRESH_BANNER).assertIsDisplayed()
+        robot.assertTextDisplayed(REFRESH_BANNER)
     }
 
     /**
@@ -448,7 +440,7 @@ class KeyEventFlowTest {
      */
     private fun settle() {
         Thread.sleep(SETTLE_MS)
-        composeRule.waitForIdle()
+        robot.waitForIdle()
     }
 
     private companion object {

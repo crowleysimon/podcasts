@@ -2,12 +2,6 @@ package com.crowleysimon.podcasts.ui.screens.downloads
 
 import android.content.Context
 import android.os.Looper
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
 import androidx.lifecycle.viewModelScope
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -43,6 +37,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
+import com.crowleysimon.podcasts.testing.robots.DownloadsMoreScreenRobot
 
 /**
  * DownloadsMoreScreen had no render test. It is where the auto-cleanup switch
@@ -52,7 +47,7 @@ import org.robolectric.Shadows
 @RunWith(RobolectricTestRunner::class)
 class DownloadsMoreScreenTest {
     @get:Rule
-    val composeRule = createComposeRule()
+    val robot = DownloadsMoreScreenRobot()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private lateinit var context: Context
@@ -118,14 +113,14 @@ class DownloadsMoreScreenTest {
             clock = clock,
         ).also { viewModels += it }
         val moreViewModel = DownloadsMoreViewModel(settings).also { viewModels += it }
-        composeRule.setContent {
+        robot.setContent {
             DownloadsMoreScreen(
                 onClose = { closed++ },
                 downloadsViewModel = downloadsViewModel,
                 viewModel = moreViewModel,
             )
         }
-        composeRule.onNodeWithText(str(R.string.title_downloads_options)).assertIsDisplayed()
+        robot.assertTextDisplayed(str(R.string.title_downloads_options))
     }
 
     private fun str(id: Int, vararg args: Any): String =
@@ -135,31 +130,22 @@ class DownloadsMoreScreenTest {
     fun `the two options are numbered and the hint bar is hidden`() {
         showScreen()
 
-        composeRule.onNodeWithText(
-            "1 " + context.getString(R.string.settings_auto_cleanup, context.getString(R.string.common_on)),
-        ).assertIsDisplayed()
-        composeRule.onNodeWithText("2 " + str(R.string.downloads_delete_all)).assertIsDisplayed()
-        composeRule.onNodeWithTag("hint-bar").assertDoesNotExist()
-        composeRule.onNodeWithText(str(R.string.hint_close)).assertDoesNotExist()
+        robot.assertTextDisplayed("1 " + context.getString(R.string.settings_auto_cleanup, context.getString(R.string.common_on)),)
+        robot.assertTextDisplayed("2 " + str(R.string.downloads_delete_all))
+        robot.assertTagAbsent("hint-bar")
+        robot.assertTextAbsent(str(R.string.hint_close))
     }
 
     @Test
     fun `activating the auto-cleanup row turns it off`() {
         showScreen()
 
-        composeRule.onNodeWithText(
-            "1 " + context.getString(R.string.settings_auto_cleanup, context.getString(R.string.common_on)),
-        ).performClick()
+        robot.clickText("1 " + context.getString(R.string.settings_auto_cleanup, context.getString(R.string.common_on)),)
 
-        composeRule.waitUntilExactlyOneExists(
-            hasText(
-                "1 " + context.getString(
+        robot.awaitExactText("1 " + context.getString(
                     R.string.settings_auto_cleanup,
                     context.getString(R.string.common_off),
-                ),
-            ),
-            timeoutMillis = 5_000,
-        )
+                ), timeoutMillis = 5_000)
         runBlocking {
             assertEquals(false, settings.autoCleanupPlayed.first())
         }
@@ -170,12 +156,12 @@ class DownloadsMoreScreenTest {
         val file = seedDownloadedEpisode()
         showScreen()
 
-        composeRule.onNodeWithText("2 " + str(R.string.downloads_delete_all)).performClick()
+        robot.clickText("2 " + str(R.string.downloads_delete_all))
 
-        composeRule.onNodeWithText(str(R.string.downloads_delete_all_message)).assertIsDisplayed()
-        composeRule.onNodeWithText(str(R.string.common_cancel)).performClick()
+        robot.assertTextDisplayed(str(R.string.downloads_delete_all_message))
+        robot.clickText(str(R.string.common_cancel))
 
-        composeRule.onNodeWithText(str(R.string.downloads_delete_all_message)).assertDoesNotExist()
+        robot.assertTextAbsent(str(R.string.downloads_delete_all_message))
         assertEquals(DownloadState.DOWNLOADED.name, runBlocking { episodes.getEpisode("e1") }!!.downloadState)
         assertTrue(file.exists())
     }
@@ -185,10 +171,10 @@ class DownloadsMoreScreenTest {
         val file = seedDownloadedEpisode()
         showScreen()
 
-        composeRule.onNodeWithText("2 " + str(R.string.downloads_delete_all)).performClick()
-        composeRule.onNodeWithText(str(R.string.downloads_delete_all_confirm)).performClick()
+        robot.clickText("2 " + str(R.string.downloads_delete_all))
+        robot.clickText(str(R.string.downloads_delete_all_confirm))
 
-        composeRule.waitUntil(5_000) { !file.exists() }
+        robot.waitUntil(5_000) { !file.exists() }
         assertEquals(DownloadState.NONE.name, runBlocking { episodes.getEpisode("e1") }!!.downloadState)
     }
 

@@ -1,18 +1,5 @@
 package com.crowleysimon.podcasts
 
-import androidx.compose.ui.MotionDurationScale
-import androidx.compose.ui.graphics.toPixelMap
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.test.captureToImage
-import androidx.compose.ui.test.getUnclippedBoundsInRoot
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.pressKey
-import androidx.compose.ui.unit.dp
 import com.crowleysimon.podcasts.data.DownloadState
 import com.crowleysimon.podcasts.data.EpisodeEntity
 import com.crowleysimon.podcasts.data.PodcastRepository
@@ -30,6 +17,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import com.crowleysimon.podcasts.testing.robots.HomeTabSwitchAnimationRobot
 
 /**
  * The two Home tabs are separate lists that can contain the same episode. Switching
@@ -49,11 +37,7 @@ class HomeTabSwitchAnimationTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val composeRule = createAndroidComposeRule<MainActivity>(
-        effectContext = object : MotionDurationScale {
-            override val scaleFactor: Float = 1f
-        },
-    )
+    val robot = HomeTabSwitchAnimationRobot()
 
     @Inject
     lateinit var podcasts: PodcastRepository
@@ -130,18 +114,12 @@ class HomeTabSwitchAnimationTest {
 
     @Test
     fun switchingTabsSwapsTheListsInsteadOfAnimatingSharedRows() {
-        composeRule.waitUntilExactlyOneExists(hasText(SHARED_TITLE), timeoutMillis = 5_000)
-        composeRule.waitForIdle()
+        robot.awaitExactText(SHARED_TITLE, timeoutMillis = 5_000)
+        robot.waitForIdle()
 
         // Freeze the clock so the switch can be observed frame by frame.
-        composeRule.mainClock.autoAdvance = false
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
-        val positions = (1..24).map {
-            composeRule.mainClock.advanceTimeByFrame()
-            composeRule.onNodeWithText(SHARED_TITLE).getUnclippedBoundsInRoot().top
-        }
-        composeRule.mainClock.autoAdvance = true
-        composeRule.waitForIdle()
+        val positions = robot.measureSharedRowTopPositions(SHARED_TITLE)
+        robot.waitForIdle()
 
         // Only the pre-switch and settled positions are allowed: any more distinct
         // values mean the row tweened between the two lists.
@@ -153,18 +131,12 @@ class HomeTabSwitchAnimationTest {
 
     @Test
     fun switchingTabsDoesNotFadeTheFocusRingOffASharedRow() {
-        composeRule.waitUntilExactlyOneExists(hasText(SHARED_TITLE), timeoutMillis = 5_000)
-        composeRule.waitForIdle()
+        robot.awaitExactText(SHARED_TITLE, timeoutMillis = 5_000)
+        robot.waitForIdle()
 
         // Freeze the clock so the switch can be observed frame by frame.
-        composeRule.mainClock.autoAdvance = false
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
-        val borders = (1..10).map {
-            composeRule.mainClock.advanceTimeByFrame()
-            focusBorderPixel(SHARED_TITLE)
-        }
-        composeRule.mainClock.autoAdvance = true
-        composeRule.waitForIdle()
+        val borders = robot.measureFocusRingByFrame(SHARED_TITLE)
+        robot.waitForIdle()
 
         // Only the focused and unfocused colours are allowed: any more distinct values
         // mean the outgoing row's ring faded out instead of switching off.
@@ -172,19 +144,6 @@ class HomeTabSwitchAnimationTest {
             "the outgoing row's focus ring should switch off, not fade: $borders",
             borders.distinct().size <= 2,
         )
-    }
-
-    /** The border pixel of the row containing [title] (2dp inside the 6dp list padding). */
-    private fun focusBorderPixel(title: String): Triple<Int, Int, Int> {
-        val bounds = composeRule.onNodeWithText(title).getUnclippedBoundsInRoot()
-        val density = composeRule.density
-        val listLeft = composeRule.onNodeWithTag("home-list").getUnclippedBoundsInRoot().left
-        val x = with(density) { (listLeft + 7.dp).toPx() }.toInt()
-        val centerY = (bounds.top + bounds.bottom) / 2
-        val y = with(density) { centerY.toPx() }.toInt()
-        val pixels = composeRule.onRoot().captureToImage().toPixelMap()
-        val color = pixels[x.coerceIn(0, pixels.width - 1), y.coerceIn(0, pixels.height - 1)]
-        return Triple((color.red * 255).toInt(), (color.green * 255).toInt(), (color.blue * 255).toInt())
     }
 
     private companion object {

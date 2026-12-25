@@ -2,11 +2,6 @@ package com.crowleysimon.podcasts
 
 import android.content.Context
 import android.view.KeyEvent
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import com.crowleysimon.podcasts.data.DownloadRepository
 import com.crowleysimon.podcasts.data.DownloadState
@@ -29,6 +24,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.crowleysimon.podcasts.testing.robots.DownloadsFlowRobot
 
 @HiltAndroidTest
 @RunWith(RobolectricTestRunner::class)
@@ -38,7 +34,7 @@ class DownloadsFlowTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val robot = DownloadsFlowRobot()
 
     @Inject
     lateinit var podcasts: PodcastRepository
@@ -103,29 +99,26 @@ class DownloadsFlowTest {
     fun starOnTheDownloadsScreenOpensOptions() {
         openDownloads()
 
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_STAR) }
+        robot.dispatchKey(KeyEvent.KEYCODE_STAR)
 
-        composeRule.waitUntilExactlyOneExists(hasText("Downloads options"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("Delete all downloads", substring = true).assertIsDisplayed()
+        robot.awaitExactText("Downloads options", timeoutMillis = 5_000)
+        robot.assertTextDisplayed("Delete all downloads", substring = true)
     }
 
     @Test
     fun okOnADownloadedRowOpensTheEpisodeDetail() {
         openDownloads()
 
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_DPAD_CENTER) }
+        robot.dispatchKey(KeyEvent.KEYCODE_DPAD_CENTER)
 
-        composeRule.waitUntilExactlyOneExists(hasText("3 Delete download"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("3 Delete download").performClick()
-        composeRule.waitUntilExactlyOneExists(
-            hasText("Delete the downloaded audio file? It can be downloaded again."),
-            timeoutMillis = 5_000,
-        )
-        composeRule.onNodeWithText("Delete").performClick()
+        robot.awaitExactText("3 Delete download", timeoutMillis = 5_000)
+        robot.clickText("3 Delete download")
+        robot.awaitExactText("Delete the downloaded audio file? It can be downloaded again.", timeoutMillis = 5_000,)
+        robot.clickText("Delete")
 
-        composeRule.waitUntil(timeoutMillis = 5_000) {
+        robot.waitUntil(timeoutMillis = 5_000) {
             // Room read of the download state after "3 Delete download"; the click does not pump.
-            composeRule.waitForIdle()
+            robot.waitForIdle()
             runBlocking { downloads.getEpisode("e1")!!.downloadState } == DownloadState.NONE.name
         }
         runBlocking { assertEquals(DownloadState.NONE.name, downloads.getEpisode("e1")!!.downloadState) }
@@ -135,34 +128,25 @@ class DownloadsFlowTest {
     fun starOnADownloadedRowOffersDeletingOnlyThatEpisode() {
         seedDownloadedEpisode("e2", updatedAt = 500)
         openDownloads()
-        composeRule.waitUntilExactlyOneExists(
-            hasText("Storage: 20 B of", substring = true),
-            timeoutMillis = 5_000,
-        )
+        robot.awaitExactText("Storage: 20 B of", substring = true, timeoutMillis = 5_000,)
 
         // Focus lands on the newest download, e1. Star is the row's context action.
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_STAR) }
+        robot.dispatchKey(KeyEvent.KEYCODE_STAR)
 
-        composeRule.waitUntilExactlyOneExists(hasText("3 Delete download"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("3 Delete download").performClick()
+        robot.awaitExactText("3 Delete download", timeoutMillis = 5_000)
+        robot.clickText("3 Delete download")
 
-        composeRule.waitUntilExactlyOneExists(
-            hasText("Delete the downloaded audio file? It can be downloaded again."),
-            timeoutMillis = 5_000,
-        )
-        composeRule.onNodeWithText("Delete").performClick()
+        robot.awaitExactText("Delete the downloaded audio file? It can be downloaded again.", timeoutMillis = 5_000,)
+        robot.clickText("Delete")
 
-        composeRule.waitUntil(timeoutMillis = 5_000) {
+        robot.waitUntil(timeoutMillis = 5_000) {
             // Room read of the download state after "3 Delete download"; the click does not pump.
-            composeRule.waitForIdle()
+            robot.waitForIdle()
             runBlocking { downloads.getEpisode("e1")!!.downloadState } == DownloadState.NONE.name
         }
-        composeRule.waitUntilDoesNotExist(hasText("Episode e1"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("Episode e2").assertIsDisplayed()
-        composeRule.waitUntilExactlyOneExists(
-            hasText("Storage: 10 B of", substring = true),
-            timeoutMillis = 5_000,
-        )
+        robot.awaitAbsentText("Episode e1", timeoutMillis = 5_000)
+        robot.assertTextDisplayed("Episode e2")
+        robot.awaitExactText("Storage: 10 B of", substring = true, timeoutMillis = 5_000,)
 
         val context = ApplicationProvider.getApplicationContext<Context>()
         runBlocking {
@@ -217,10 +201,10 @@ class DownloadsFlowTest {
     }
 
     private fun openDownloads() {
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_STAR) }
-        composeRule.waitUntilExactlyOneExists(hasText("More"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("4 Downloads").performClick()
+        robot.dispatchKey(KeyEvent.KEYCODE_STAR)
+        robot.awaitExactText("More", timeoutMillis = 5_000)
+        robot.clickText("4 Downloads")
 
-        composeRule.waitUntilExactlyOneExists(hasText("Episode e1"), timeoutMillis = 5_000)
+        robot.awaitExactText("Episode e1", timeoutMillis = 5_000)
     }
 }

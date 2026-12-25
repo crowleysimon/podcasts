@@ -1,21 +1,18 @@
 package com.crowleysimon.podcasts.ui.screens.nowplaying
 
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
 import com.crowleysimon.podcasts.data.EpisodeEntity
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import com.crowleysimon.podcasts.testing.robots.NowPlayingMoreRobot
 
 @RunWith(RobolectricTestRunner::class)
 class NowPlayingMoreTest {
     @get:Rule
-    val composeRule = createComposeRule()
+    val robot = NowPlayingMoreRobot()
 
     private fun episode(
         played: Boolean = false,
@@ -53,7 +50,7 @@ class NowPlayingMoreTest {
     @Test
     fun `the spec actions are offered and mark played clicks through`() {
         var marked = false
-        composeRule.setContent {
+        robot.setContent {
             MaterialTheme {
                 NowPlayingMoreContent(
                     episode = episode(),
@@ -66,18 +63,18 @@ class NowPlayingMoreTest {
             }
         }
 
-        composeRule.onNodeWithText("1 Mark played").assertIsDisplayed()
-        composeRule.onNodeWithText("2 Share episode").assertIsDisplayed()
-        composeRule.onNodeWithText("3 Open episode page").assertIsDisplayed()
+        robot.assertTextDisplayed("1 Mark played")
+        robot.assertTextDisplayed("2 Share episode")
+        robot.assertTextDisplayed("3 Open episode page")
 
-        composeRule.onNodeWithText("1 Mark played").performClick()
+        robot.clickText("1 Mark played")
 
         assertTrue(marked)
     }
 
     @Test
     fun `a played episode offers mark unplayed`() {
-        composeRule.setContent {
+        robot.setContent {
             MaterialTheme {
                 NowPlayingMoreContent(
                     episode = episode(played = true),
@@ -90,12 +87,12 @@ class NowPlayingMoreTest {
             }
         }
 
-        composeRule.onNodeWithText("1 Mark unplayed").assertIsDisplayed()
+        robot.assertTextDisplayed("1 Mark unplayed")
     }
 
     @Test
     fun `the episode page row needs a link`() {
-        composeRule.setContent {
+        robot.setContent {
             MaterialTheme {
                 NowPlayingMoreContent(
                     episode = episode(link = null),
@@ -108,13 +105,13 @@ class NowPlayingMoreTest {
             }
         }
 
-        composeRule.onNodeWithText("Open episode page", substring = true).assertDoesNotExist()
+        robot.assertTextAbsent("Open episode page", substring = true)
     }
 
     @Test
     fun `go to podcast is last and clicks through`() {
         var openedPodcast = false
-        composeRule.setContent {
+        robot.setContent {
             MaterialTheme {
                 NowPlayingMoreContent(
                     episode = episode(),
@@ -127,8 +124,8 @@ class NowPlayingMoreTest {
             }
         }
 
-        composeRule.onNodeWithText("4 Go to podcast").assertIsDisplayed()
-        composeRule.onNodeWithText("4 Go to podcast").performClick()
+        robot.assertTextDisplayed("4 Go to podcast")
+        robot.clickText("4 Go to podcast")
 
         assertTrue(openedPodcast)
     }

@@ -1,18 +1,6 @@
 package com.crowleysimon.podcasts.ui.screens.downloads
 
 import android.content.Context
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.test.assertCountEquals
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsFocused
-import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.isSelected
-import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.pressKey
 import androidx.lifecycle.viewModelScope
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -41,6 +29,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.shadows.ShadowDialog
+import com.crowleysimon.podcasts.testing.robots.DownloadsMoreScreenDialogFocusRobot
 
 /**
  * The Downloads options list is behind a modal, so it must stop looking selected while the
@@ -51,7 +40,7 @@ import org.robolectric.shadows.ShadowDialog
 @RunWith(RobolectricTestRunner::class)
 class DownloadsMoreScreenDialogFocusTest {
     @get:Rule
-    val composeRule = createComposeRule()
+    val robot = DownloadsMoreScreenDialogFocusRobot()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val clock = Clock.fixed(Instant.parse("2026-09-13T10:00:00Z"), ZoneId.of("UTC"))
@@ -97,43 +86,35 @@ class DownloadsMoreScreenDialogFocusTest {
             clock = clock,
         ).also { viewModels += it }
         val moreViewModel = DownloadsMoreViewModel(settings).also { viewModels += it }
-        composeRule.setContent {
+        robot.setContent {
             DownloadsMoreScreen(
                 onClose = {},
                 downloadsViewModel = downloadsViewModel,
                 viewModel = moreViewModel,
             )
         }
-        composeRule.onNodeWithText(context.getString(R.string.title_downloads_options)).assertIsDisplayed()
+        robot.assertTextDisplayed(context.getString(R.string.title_downloads_options))
     }
-
-    private fun deleteAllRow() = composeRule.onNodeWithText(
-        "2 " + context.getString(R.string.downloads_delete_all),
-    )
 
     @Test
     fun `the list ring stays off while the delete all dialog is open and returns after Back`() {
         showScreen()
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        deleteAllRow().assertIsSelected()
+        robot.pressDirectionDown()
+        robot.assertDeleteAllRowSelected("2 " + context.getString(R.string.downloads_delete_all))
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        robot.pressDirectionCenter()
 
-        composeRule.onNodeWithText(context.getString(R.string.downloads_delete_all_message))
-            .assertIsDisplayed()
-        composeRule.onNodeWithText(context.getString(R.string.common_cancel)).assertIsFocused()
-        composeRule.onAllNodes(isSelected(), useUnmergedTree = true).assertCountEquals(0)
+        robot.assertTextDisplayed(context.getString(R.string.downloads_delete_all_message))
+        robot.assertTextFocused(context.getString(R.string.common_cancel))
+        robot.assertSelectedNodeCount(0)
 
-        composeRule.runOnUiThread {
+        robot.runOnUiThread {
             requireNotNull(ShadowDialog.getLatestDialog()) { "Delete-all dialog not found" }
                 .onBackPressed()
         }
-        composeRule.waitUntilDoesNotExist(
-            hasText(context.getString(R.string.downloads_delete_all_message)),
-            timeoutMillis = 5_000,
-        )
+        robot.awaitAbsentText(context.getString(R.string.downloads_delete_all_message), timeoutMillis = 5_000,)
 
-        deleteAllRow().assertIsSelected()
+        robot.assertDeleteAllRowSelected("2 " + context.getString(R.string.downloads_delete_all))
     }
 }

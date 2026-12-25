@@ -1,13 +1,6 @@
 package com.crowleysimon.podcasts.ui.screens.show
 
 import android.content.Context
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasClickAction
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
 import androidx.lifecycle.viewModelScope
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -28,7 +21,6 @@ import com.crowleysimon.podcasts.settings.SettingsStore
 import com.crowleysimon.podcasts.testing.drainMainLooperUntil
 import com.crowleysimon.podcasts.testing.FakeRefresher
 import com.crowleysimon.podcasts.testing.testSettingsStore
-import com.crowleysimon.podcasts.testing.pressDownUntilRowDisplayed
 import com.crowleysimon.podcasts.work.RefreshSummary
 import java.time.Clock
 import java.time.Instant
@@ -48,6 +40,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import com.crowleysimon.podcasts.testing.robots.ShowMoreScreenRobot
 
 /**
  * ShowMoreScreen had no render test. It is the whole per-show settings surface,
@@ -56,7 +49,7 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class ShowMoreScreenTest {
     @get:Rule
-    val composeRule = createComposeRule()
+    val robot = ShowMoreScreenRobot()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private lateinit var context: Context
@@ -162,7 +155,7 @@ class ShowMoreScreenTest {
             storage = StorageManager(downloads, context),
             clock = clock,
         ).also { viewModels += it }
-        composeRule.setContent {
+        robot.setContent {
             ShowMoreScreen(
                 podcastId = podcastId,
                 onClose = { closed++ },
@@ -170,10 +163,7 @@ class ShowMoreScreenTest {
                 viewModel = viewModel,
             )
         }
-        composeRule.waitUntilExactlyOneExists(
-            hasText(SHOW_TITLE, substring = true),
-            timeoutMillis = 5_000,
-        )
+        robot.awaitExactText(SHOW_TITLE, substring = true, timeoutMillis = 5_000,)
     }
 
     private fun str(id: Int, vararg args: Any): String =
@@ -183,10 +173,10 @@ class ShowMoreScreenTest {
     fun `the header names the options screen and the show`() {
         showScreen(seedShow())
 
-        composeRule.onNodeWithText(str(R.string.title_show_options)).assertIsDisplayed()
+        robot.assertTextDisplayed(str(R.string.title_show_options))
         // ScreenHeader renders the subtitle with a two-space separator, which the
         // semantics tree keeps, so the expected text has to include it.
-        composeRule.onNodeWithText("  $SHOW_TITLE").assertIsDisplayed()
+        robot.assertTextDisplayed("  $SHOW_TITLE")
     }
 
     @Test
@@ -205,35 +195,25 @@ class ShowMoreScreenTest {
             "7 " + str(R.string.action_unsubscribe),
             "8 " + str(R.string.action_open_website),
             "9 " + str(R.string.action_share_feed),
-        ).forEach { composeRule.pressDownUntilRowDisplayed(it) }
+        ).forEach { robot.pressDownUntilRowDisplayed(it) }
     }
 
     @Test
     fun `toggling notify flips the label from On to Off`() {
         showScreen(seedShow())
 
-        composeRule.onNodeWithText(
-            "3 " + str(R.string.show_more_notify, str(R.string.common_on)),
-        ).performClick()
+        robot.clickText("3 " + str(R.string.show_more_notify, str(R.string.common_on)),)
 
-        composeRule.waitUntilExactlyOneExists(
-            hasText("3 " + str(R.string.show_more_notify, str(R.string.common_off))),
-            timeoutMillis = 5_000,
-        )
+        robot.awaitExactText("3 " + str(R.string.show_more_notify, str(R.string.common_off)), timeoutMillis = 5_000,)
     }
 
     @Test
     fun `cycling skip intro shows a seconds label`() {
         showScreen(seedShow())
 
-        composeRule.onNodeWithText(
-            "4 " + str(R.string.show_more_skip_intro, str(R.string.common_off)),
-        ).performClick()
+        robot.clickText("4 " + str(R.string.show_more_skip_intro, str(R.string.common_off)),)
 
-        composeRule.waitUntilExactlyOneExists(
-            hasText("4 " + str(R.string.show_more_skip_intro, str(R.string.show_more_skip_seconds, 15))),
-            timeoutMillis = 5_000,
-        )
+        robot.awaitExactText("4 " + str(R.string.show_more_skip_intro, str(R.string.show_more_skip_seconds, 15)), timeoutMillis = 5_000,)
     }
 
     @Test
@@ -241,15 +221,12 @@ class ShowMoreScreenTest {
         val podcastId = seedShow()
         showScreen(podcastId)
 
-        composeRule.onNodeWithText("7 " + str(R.string.action_unsubscribe)).performClick()
-        composeRule.onNodeWithText(str(R.string.show_more_unsubscribe_message, SHOW_TITLE))
-            .assertIsDisplayed()
+        robot.clickText("7 " + str(R.string.action_unsubscribe))
+        robot.assertTextDisplayed(str(R.string.show_more_unsubscribe_message, SHOW_TITLE))
         // The row and the dialog both read "Unsubscribe"; only the button is clickable.
-        composeRule.onNode(
-            hasText(str(R.string.action_unsubscribe)) and hasClickAction(),
-        ).performClick()
+        robot.clickActionableText(str(R.string.action_unsubscribe))
 
-        composeRule.waitUntil(timeoutMillis = 5_000) { unsubscribed == 1 }
+        robot.waitUntil(timeoutMillis = 5_000) { unsubscribed == 1 }
         // Unsubscribing is a soft delete, so the row is gone from the observed
         // list even though the podcast record is still in the table.
         runBlocking { assertNull(podcasts.observePodcast(podcastId).first()) }
@@ -260,8 +237,8 @@ class ShowMoreScreenTest {
         val podcastId = seedShow()
         showScreen(podcastId)
 
-        composeRule.onNodeWithText("7 " + str(R.string.action_unsubscribe)).performClick()
-        composeRule.onNodeWithText(str(R.string.common_cancel)).performClick()
+        robot.clickText("7 " + str(R.string.action_unsubscribe))
+        robot.clickText(str(R.string.common_cancel))
 
         runBlocking { assertEquals(podcastId, podcasts.observePodcast(podcastId).first()?.id) }
         assertEquals(0, unsubscribed)
@@ -271,8 +248,8 @@ class ShowMoreScreenTest {
     fun `the hint bar is hidden on show options`() {
         showScreen(seedShow())
 
-        composeRule.onNodeWithTag("hint-bar").assertDoesNotExist()
-        composeRule.onNodeWithText(str(R.string.hint_close)).assertDoesNotExist()
+        robot.assertTagAbsent("hint-bar")
+        robot.assertTextAbsent(str(R.string.hint_close))
     }
 
     @Test
@@ -280,9 +257,9 @@ class ShowMoreScreenTest {
         val podcastId = seedShow()
         showScreen(podcastId)
 
-        composeRule.onNodeWithText("1 " + str(R.string.show_more_refresh)).performClick()
+        robot.clickText("1 " + str(R.string.show_more_refresh))
 
-        composeRule.waitUntil(timeoutMillis = 5_000) { refresher.calls == 1 }
+        robot.waitUntil(timeoutMillis = 5_000) { refresher.calls == 1 }
     }
 
     private companion object {

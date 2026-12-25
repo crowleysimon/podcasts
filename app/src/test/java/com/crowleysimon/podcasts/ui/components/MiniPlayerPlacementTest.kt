@@ -1,11 +1,6 @@
 package com.crowleysimon.podcasts.ui.components
 
 import android.content.Context
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithTag
-import androidx.compose.ui.test.onNodeWithTag
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.crowleysimon.podcasts.data.DownloadState
@@ -45,11 +40,12 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import com.crowleysimon.podcasts.testing.robots.MiniPlayerPlacementRobot
 
 @RunWith(RobolectricTestRunner::class)
 class MiniPlayerPlacementTest {
     @get:Rule
-    val composeRule = createComposeRule()
+    val robot = MiniPlayerPlacementRobot()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private lateinit var context: Context
@@ -167,7 +163,7 @@ class MiniPlayerPlacementTest {
             clock = clock,
         )
 
-        composeRule.setContent {
+        robot.setContent {
             HomeScreen(
                 navigator = navigator,
                 controller = controller,
@@ -176,16 +172,16 @@ class MiniPlayerPlacementTest {
             )
         }
 
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodesWithTag("mini-player-row").fetchSemanticsNodes().isNotEmpty()
+        robot.waitUntil(timeoutMillis = 5_000) {
+            (robot.tagCount("mini-player-row") > 0)
         }
-        composeRule.onNodeWithTag("mini-player-row").assertIsDisplayed()
+        robot.assertTagDisplayed("mini-player-row")
     }
 
     @Test
     fun `subscriptions hides the mini player while an episode is playing`() {
         val viewModel = SubscriptionsViewModel(podcasts)
-        composeRule.setContent {
+        robot.setContent {
             SubscriptionsScreen(
                 navigator = navigator,
                 controller = controller,
@@ -193,12 +189,12 @@ class MiniPlayerPlacementTest {
             )
         }
 
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodes(hasText(SHOW_TITLE)).fetchSemanticsNodes().isNotEmpty()
+        robot.waitUntil(timeoutMillis = 5_000) {
+            (robot.textCount(SHOW_TITLE) > 0)
         }
-        composeRule.waitForIdle()
+        robot.waitForIdle()
 
-        composeRule.onNodeWithTag("mini-player-row").assertDoesNotExist()
+        robot.assertTagAbsent("mini-player-row")
     }
 
     private companion object {

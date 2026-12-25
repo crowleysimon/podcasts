@@ -3,15 +3,6 @@ package com.crowleysimon.podcasts
 import android.content.Context
 import android.net.Uri
 import android.view.KeyEvent
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasContentDescription
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.printToString
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ApplicationProvider
 import com.crowleysimon.podcasts.data.DownloadRepository
@@ -26,7 +17,6 @@ import com.crowleysimon.podcasts.settings.SettingsStore
 import com.crowleysimon.podcasts.settings.ThemeMode
 import com.crowleysimon.podcasts.testing.PlaybackServiceRule
 import com.crowleysimon.podcasts.testing.dispatchKey
-import com.crowleysimon.podcasts.testing.pressDownUntilRowDisplayed
 import com.crowleysimon.podcasts.testing.testMp3CodecConfig
 import com.crowleysimon.podcasts.testing.writeSilenceWav
 import dagger.hilt.android.testing.HiltAndroidRule
@@ -50,6 +40,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.crowleysimon.podcasts.testing.robots.PlaybackServiceBehaviourRobot
 
 /**
  * Tier 5 for a media app: the same real Hilt graph, real Room and real service
@@ -83,7 +74,7 @@ class PlaybackServiceBehaviourTest {
     val codecs = testMp3CodecConfig()
 
     @get:Rule(order = 3)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val robot = PlaybackServiceBehaviourRobot()
 
     @Inject
     lateinit var podcasts: PodcastRepository
@@ -214,7 +205,7 @@ class PlaybackServiceBehaviourTest {
      * looper those coroutines need, which is a deadlock rather than a slow test.
      */
     private fun press(keyCode: Int) {
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(keyCode) }
+        robot.runOnActivity { dispatchKey(keyCode) }
     }
 
     private fun positionMs(): Long =
@@ -301,14 +292,14 @@ class PlaybackServiceBehaviourTest {
             "the episode did not start playing"
         }
         press(KeyEvent.KEYCODE_POUND)
-        composeRule.waitUntilExactlyOneExists(hasText("Now Playing"), timeoutMillis = 5_000)
+        robot.awaitExactText("Now Playing", timeoutMillis = 5_000)
 
         // The screen's transport icon reflects the service's real state: Pause while
         // playing and Play while paused, from playerState.isPlaying.
-        composeRule.waitUntilExactlyOneExists(hasContentDescription("Pause"), timeoutMillis = 5_000)
+        robot.awaitExactDescription("Pause", timeoutMillis = 5_000)
         press(KeyEvent.KEYCODE_CALL)
-        composeRule.waitUntilExactlyOneExists(hasContentDescription("Play"), timeoutMillis = 5_000)
-        composeRule.onNodeWithTag("transport-toggle").assertIsDisplayed()
+        robot.awaitExactDescription("Play", timeoutMillis = 5_000)
+        robot.assertTagDisplayed("transport-toggle")
     }
 
     // ------------------------------------------------------------ skip amounts
@@ -373,7 +364,7 @@ class PlaybackServiceBehaviourTest {
             "the player screen never opened"
         }
         val beforeForward = positionMs()
-        composeRule.onNodeWithTag("transport-forward").performClick()
+        robot.clickTag("transport-forward")
         check(playbackRule.pumpUntil(timeoutMs = 15_000) { positionMs() >= beforeForward + 45_000 }) {
             "skip forward did not move by the configured 45 s, from $beforeForward to ${positionMs()}"
         }
@@ -383,7 +374,7 @@ class PlaybackServiceBehaviourTest {
         )
 
         val afterForward = positionMs()
-        composeRule.onNodeWithTag("transport-back").performClick()
+        robot.clickTag("transport-back")
         check(playbackRule.pumpUntil(timeoutMs = 15_000) { positionMs() <= afterForward - 15_000 }) {
             "skip back did not move by the configured 15 s, from $afterForward to ${positionMs()}"
         }
@@ -499,8 +490,8 @@ class PlaybackServiceBehaviourTest {
         check(playbackRule.pumpUntil(timeoutMs = 10_000) { positionMs() > before }) {
             "playback stopped advancing across a long tick window, stuck at $before"
         }
-        assertEquals(Lifecycle.State.RESUMED, composeRule.activity.lifecycle.currentState)
-        composeRule.onNodeWithText("1 Pause").assertIsDisplayed()
+        assertEquals(Lifecycle.State.RESUMED, robot.lifecycleState())
+        robot.assertTextDisplayed("1 Pause")
 
         // And the UI still responds to a key afterwards, which is what "not
         // wedged" has to mean from the user's side: Back returns to the home list
@@ -527,8 +518,8 @@ class PlaybackServiceBehaviourTest {
         }
         val before = positionMs()
 
-        composeRule.activityRule.scenario.recreate()
-        composeRule.waitForIdle()
+        robot.recreate()
+        robot.waitForIdle()
 
         // A recreate rebuilds the whole Compose tree from a fresh Activity while
         // the service lives on in the real process. The back stack survives
@@ -554,7 +545,7 @@ class PlaybackServiceBehaviourTest {
         check(
             playbackRule.pumpUntil(timeoutMs = 10_000) { anyNodeWith("Podcasts") },
         ) { "Back did not return to the home screen after the recreate" }
-        composeRule.onNodeWithTag("mini-player-row").assertIsDisplayed()
+        robot.assertTagDisplayed("mini-player-row")
     }
 
     @Test
@@ -577,7 +568,7 @@ class PlaybackServiceBehaviourTest {
             "the theme change stopped playback, $before -> ${positionMs()}"
         }
         assertTrue("playback should still be running", connection.state.value.isPlaying)
-        composeRule.onNodeWithTag("mini-player-row").assertIsDisplayed()
+        robot.assertTagDisplayed("mini-player-row")
     }
 
     // ---------------------------------------------------------------- helpers
@@ -590,7 +581,7 @@ class PlaybackServiceBehaviourTest {
     private fun startFromTheHomeList() {
         check(playbackRule.pumpUntil(timeoutMs = 10_000) { anyNodeWith(EPISODE_TITLE) }) {
             "the seeded episode never appeared on the home list; tree=\n" +
-                runCatching { composeRule.onRoot().printToString() }.getOrDefault("<none>")
+                runCatching { robot.rootSemanticsTree() }.getOrDefault("<none>")
         }
         // (The tree is in the failure message on purpose: when the home list does
         // not show the subject, the question is always "what was it showing
@@ -599,7 +590,7 @@ class PlaybackServiceBehaviourTest {
         // is newest-first, so a test that seeds a newer tail episode would
         // otherwise have OK open the wrong one — and a test with no tail is
         // already on row one, where the walk does nothing.
-        composeRule.pressDownUntilRowDisplayed(EPISODE_TITLE, maxPresses = MAX_HOME_PRESSES)
+        robot.pressDownUntilRowDisplayed(EPISODE_TITLE, maxPresses = MAX_HOME_PRESSES)
         press(KeyEvent.KEYCODE_DPAD_CENTER)
         check(playbackRule.pumpUntil(timeoutMs = 10_000) { anyNodeWith("1 Play/Resume") }) {
             "the episode screen never opened from the home list"
@@ -618,7 +609,7 @@ class PlaybackServiceBehaviourTest {
      * screen caught up rather than simply reporting "not yet".
      */
     private fun anyNodeWith(text: String, substring: Boolean = false): Boolean = runCatching {
-        composeRule.onAllNodes(hasText(text, substring = substring)).fetchSemanticsNodes().isNotEmpty()
+        (robot.textCount(text, substring = substring) > 0)
     }.getOrDefault(false)
 
     private fun mediaIds(): List<String> = playbackRule.withController(connection) { controller ->

@@ -6,15 +6,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.pressKey
+import com.crowleysimon.podcasts.testing.robots.RobotKey
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.crowleysimon.podcasts.data.DownloadRepository
@@ -49,7 +41,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -58,11 +49,12 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.crowleysimon.podcasts.testing.robots.ShowScreenFocusRobot
 
 @RunWith(RobolectricTestRunner::class)
 class ShowScreenFocusTest {
     @get:Rule
-    val composeRule = createComposeRule()
+    val robot = ShowScreenFocusRobot()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private lateinit var context: Context
@@ -196,7 +188,7 @@ class ShowScreenFocusTest {
             enqueuer = DownloadEnqueuer(downloads, NoopDownloadScheduler()),
             storage = StorageManager(downloads, context), clock,
         ).also { viewModels += it }
-        composeRule.setContent {
+        robot.setContent {
             val screen: @Composable () -> Unit = {
                 ShowScreen(
                     podcastId = podcastId,
@@ -219,8 +211,8 @@ class ShowScreenFocusTest {
                 screen()
             }
         }
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodes(hasText(EPISODE_TITLE)).fetchSemanticsNodes().size == 1
+        robot.waitUntil(timeoutMillis = 5_000) {
+            robot.textCount(EPISODE_TITLE) == 1
         }
     }
 
@@ -230,22 +222,17 @@ class ShowScreenFocusTest {
         val podcastId = runBlocking { seedShow() }
         setScreen(podcastId, withDefaultRow = true)
 
-        composeRule.waitUntilExactlyOneExists(
-            hasText(DEFAULT_ROW_PODCAST_TITLE),
-            timeoutMillis = 5_000,
-        )
+        robot.awaitExactText(DEFAULT_ROW_PODCAST_TITLE, timeoutMillis = 5_000,)
 
         // Home and Search use the default row, so they keep labelling each
         // episode with the show it came from.
-        composeRule.onNodeWithText(DEFAULT_ROW_PODCAST_TITLE, useUnmergedTree = true)
-            .assertIsDisplayed()
+        robot.assertTextDisplayed(DEFAULT_ROW_PODCAST_TITLE, useUnmergedTree = true)
 
         // The Show screen is already that show, so its rows contribute no
         // podcast-title node; only the default row above does.
         assertEquals(
             1,
-            composeRule.onAllNodes(hasTestTag("podcast-title"), useUnmergedTree = true)
-                .fetchSemanticsNodes().size,
+            robot.tagCount("podcast-title", useUnmergedTree = true),
         )
     }
 
@@ -254,7 +241,7 @@ class ShowScreenFocusTest {
         val podcastId = runBlocking { seedShow() }
         setScreen(podcastId)
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        robot.pressDirectionCenter()
 
         assertEquals(Screen.Episode(EPISODE_ID), navigator.current)
     }
@@ -264,10 +251,10 @@ class ShowScreenFocusTest {
         val podcastId = runBlocking { seedShow() }
         setScreen(podcastId)
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionUp) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
+        robot.pressDirectionUp()
+        robot.pressDirectionRight()
 
-        composeRule.waitUntilExactlyOneExists(hasText("Filter: Unplayed"), timeoutMillis = 5_000)
+        robot.awaitExactText("Filter: Unplayed", timeoutMillis = 5_000)
     }
 
     @Test
@@ -275,21 +262,21 @@ class ShowScreenFocusTest {
         val podcastId = runBlocking { seedShow() }
         setScreen(podcastId)
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionUp) }
-        composeRule.waitUntilExactlyOneExists(hasText("Adjust"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("Filter: All").assertIsDisplayed()
+        robot.pressDirectionUp()
+        robot.awaitExactText("Adjust", timeoutMillis = 5_000)
+        robot.assertTextDisplayed("Filter: All")
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
-        composeRule.waitUntilExactlyOneExists(hasText("Filter: Unplayed"), timeoutMillis = 5_000)
+        robot.pressDirectionRight()
+        robot.awaitExactText("Filter: Unplayed", timeoutMillis = 5_000)
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionLeft) }
-        composeRule.waitUntilExactlyOneExists(hasText("Filter: All"), timeoutMillis = 5_000)
+        robot.pressDirectionLeft()
+        robot.awaitExactText("Filter: All", timeoutMillis = 5_000)
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
-        composeRule.waitUntilExactlyOneExists(hasText("Filter: Unplayed"), timeoutMillis = 5_000)
+        robot.pressDirectionRight()
+        robot.awaitExactText("Filter: Unplayed", timeoutMillis = 5_000)
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
-        composeRule.waitUntilExactlyOneExists(hasText("Filter: Downloaded"), timeoutMillis = 5_000)
+        robot.pressDirectionRight()
+        robot.awaitExactText("Filter: Downloaded", timeoutMillis = 5_000)
     }
 
     @Test
@@ -297,32 +284,32 @@ class ShowScreenFocusTest {
         val podcastId = runBlocking { seedShow() }
         setScreen(podcastId)
 
-        composeRule.waitUntilExactlyOneExists(hasText("2 episodes"), timeoutMillis = 5_000)
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionUp) }
-        composeRule.waitUntilExactlyOneExists(hasText("Adjust"), timeoutMillis = 5_000)
+        robot.awaitExactText("2 episodes", timeoutMillis = 5_000)
+        robot.pressDirectionUp()
+        robot.awaitExactText("Adjust", timeoutMillis = 5_000)
 
-        composeRule.onNodeWithText("OK").assertDoesNotExist()
-        composeRule.onNodeWithText("Cycle").assertDoesNotExist()
-        composeRule.onNodeWithText("◀▶").assertIsDisplayed()
-        composeRule.onNodeWithText("Adjust").assertIsDisplayed()
-        composeRule.onNodeWithText("Down").assertIsDisplayed()
-        composeRule.onNodeWithText("List").assertIsDisplayed()
-        composeRule.onNodeWithText("Open").assertDoesNotExist()
-        composeRule.onNodeWithText("Play/Pause").assertDoesNotExist()
+        robot.assertTextAbsent("OK")
+        robot.assertTextAbsent("Cycle")
+        robot.assertTextDisplayed("◀▶")
+        robot.assertTextDisplayed("Adjust")
+        robot.assertTextDisplayed("Down")
+        robot.assertTextDisplayed("List")
+        robot.assertTextAbsent("Open")
+        robot.assertTextAbsent("Play/Pause")
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        robot.pressDirectionCenter()
 
-        composeRule.waitUntilExactlyOneExists(hasText("Filter: Unplayed"), timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(hasText("2 episodes"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("Adjust").assertIsDisplayed()
+        robot.awaitExactText("Filter: Unplayed", timeoutMillis = 5_000)
+        robot.awaitExactText("2 episodes", timeoutMillis = 5_000)
+        robot.assertTextDisplayed("Adjust")
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
+        robot.pressDirectionDown()
 
-        composeRule.waitUntilExactlyOneExists(hasText("Play/Pause"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("Adjust").assertDoesNotExist()
-        composeRule.onNodeWithText("Open").assertDoesNotExist()
-        composeRule.onNodeWithText("Player").assertIsDisplayed()
-        composeRule.onNodeWithText("More").assertIsDisplayed()
+        robot.awaitExactText("Play/Pause", timeoutMillis = 5_000)
+        robot.assertTextAbsent("Adjust")
+        robot.assertTextAbsent("Open")
+        robot.assertTextDisplayed("Player")
+        robot.assertTextDisplayed("More")
     }
 
     @Test
@@ -334,21 +321,21 @@ class ShowScreenFocusTest {
         }
         setScreen(podcastId)
 
-        composeRule.waitUntilExactlyOneExists(hasText("2 episodes"), timeoutMillis = 5_000)
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionUp) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        robot.awaitExactText("2 episodes", timeoutMillis = 5_000)
+        robot.pressDirectionUp()
+        robot.pressDirectionCenter()
 
-        composeRule.waitUntilExactlyOneExists(hasText("Filter: Unplayed"), timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(hasText("No unplayed episodes"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("2 episodes").assertIsDisplayed()
-        composeRule.onNodeWithText("Filter: Unplayed").assertIsDisplayed()
+        robot.awaitExactText("Filter: Unplayed", timeoutMillis = 5_000)
+        robot.awaitExactText("No unplayed episodes", timeoutMillis = 5_000)
+        robot.assertTextDisplayed("2 episodes")
+        robot.assertTextDisplayed("Filter: Unplayed")
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        robot.pressDirectionCenter()
 
-        composeRule.waitUntilExactlyOneExists(hasText("Filter: Downloaded"), timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(hasText("No downloaded episodes"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("2 episodes").assertIsDisplayed()
-        composeRule.onNodeWithText("Filter: Downloaded").assertIsDisplayed()
+        robot.awaitExactText("Filter: Downloaded", timeoutMillis = 5_000)
+        robot.awaitExactText("No downloaded episodes", timeoutMillis = 5_000)
+        robot.assertTextDisplayed("2 episodes")
+        robot.assertTextDisplayed("Filter: Downloaded")
     }
 
     private companion object {

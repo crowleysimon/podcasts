@@ -1,11 +1,6 @@
 package com.crowleysimon.podcasts.ui.screens.more
 
 import android.content.Context
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
 import androidx.lifecycle.viewModelScope
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -17,7 +12,6 @@ import com.crowleysimon.podcasts.feed.OpmlImporter
 import com.crowleysimon.podcasts.testing.drainMainLooperUntil
 import com.crowleysimon.podcasts.testing.FakeRefreshScheduler
 import com.crowleysimon.podcasts.testing.FakeRefresher
-import com.crowleysimon.podcasts.testing.pressDownUntilRowDisplayed
 import com.crowleysimon.podcasts.ui.screens.opml.OpmlViewModel
 import java.time.Clock
 import java.time.Instant
@@ -32,6 +26,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import com.crowleysimon.podcasts.testing.robots.MoreScreenRenderRobot
 
 /**
  * MoreScreen itself had no render test — the existing MoreScreenTest only covers
@@ -41,7 +36,7 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class MoreScreenRenderTest {
     @get:Rule
-    val composeRule = createComposeRule()
+    val robot = MoreScreenRenderRobot()
 
     private lateinit var context: Context
     private lateinit var database: PodcastsDatabase
@@ -81,7 +76,7 @@ class MoreScreenRenderTest {
     }
 
     private fun showScreen() {
-        composeRule.setContent {
+        robot.setContent {
             MoreScreen(
                 onSearch = { visited += "search" },
                 onQueue = { visited += "queue" },
@@ -93,7 +88,7 @@ class MoreScreenRenderTest {
                 viewModel = viewModel,
             )
         }
-        composeRule.onNodeWithText(str(R.string.title_more)).assertIsDisplayed()
+        robot.assertTextDisplayed(str(R.string.title_more))
     }
 
     private fun str(id: Int) = context.getString(id)
@@ -113,7 +108,7 @@ class MoreScreenRenderTest {
             R.string.title_settings,
             R.string.title_search,
         ).forEachIndexed { index, id ->
-            composeRule.pressDownUntilRowDisplayed("${index + 1} " + str(id))
+            robot.pressDownUntilRowDisplayed("${index + 1} " + str(id))
         }
     }
 
@@ -121,7 +116,7 @@ class MoreScreenRenderTest {
     fun `activating a row navigates to that destination`() {
         showScreen()
 
-        composeRule.onNodeWithText("2 " + str(R.string.title_queue)).performClick()
+        robot.clickText("2 " + str(R.string.title_queue))
 
         assertEquals(listOf("queue"), visited)
     }
@@ -130,18 +125,18 @@ class MoreScreenRenderTest {
     fun `refreshing reports the outcome in the status line`() {
         showScreen()
 
-        composeRule.onNodeWithText("1 " + str(R.string.more_refresh_now)).performClick()
+        robot.clickText("1 " + str(R.string.more_refresh_now))
 
-        composeRule.waitUntil(timeoutMillis = 5_000) { refresher.calls == 1 }
+        robot.waitUntil(timeoutMillis = 5_000) { refresher.calls == 1 }
         // RefreshSummary(0, 0) renders as "0 new · 0 failed".
-        composeRule.onNodeWithText("0 new · 0 failed").assertIsDisplayed()
+        robot.assertTextDisplayed("0 new · 0 failed")
     }
 
     @Test
     fun `the hint bar is hidden on the menu`() {
         showScreen()
 
-        composeRule.onNodeWithTag("hint-bar").assertDoesNotExist()
-        composeRule.onNodeWithText(str(R.string.hint_close)).assertDoesNotExist()
+        robot.assertTagAbsent("hint-bar")
+        robot.assertTextAbsent(str(R.string.hint_close))
     }
 }

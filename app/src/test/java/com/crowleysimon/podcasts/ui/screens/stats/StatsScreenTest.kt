@@ -2,11 +2,6 @@ package com.crowleysimon.podcasts.ui.screens.stats
 
 import android.content.Context
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.crowleysimon.podcasts.data.ListeningSessionEntity
@@ -23,6 +18,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import com.crowleysimon.podcasts.testing.robots.StatsScreenRobot
 
 @RunWith(RobolectricTestRunner::class)
 class StatsScreenTest {
@@ -30,7 +26,7 @@ class StatsScreenTest {
     val mainDispatcherRule = MainDispatcherRule()
 
     @get:Rule
-    val composeRule = createComposeRule()
+    val robot = StatsScreenRobot()
 
     private lateinit var database: PodcastsDatabase
     private lateinit var repository: ListeningStatsRepository
@@ -53,7 +49,7 @@ class StatsScreenTest {
 
     private fun show() {
         val viewModel = StatsViewModel(repository, clock)
-        composeRule.setContent {
+        robot.setContent {
             MaterialTheme {
                 StatsScreen(onClose = {}, viewModel = viewModel)
             }
@@ -74,32 +70,26 @@ class StatsScreenTest {
         }
         show()
 
-        composeRule.waitUntilExactlyOneExists(hasText("Time listened"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("1 h").assertIsDisplayed()
-        composeRule.onNodeWithText("13 min").assertIsDisplayed()
-        composeRule.onNodeWithText("18 min").assertIsDisplayed()
-        composeRule.onNodeWithText("1").assertIsDisplayed()
+        robot.awaitExactText("Time listened", timeoutMillis = 5_000)
+        robot.assertTextDisplayed("1 h")
+        robot.assertTextDisplayed("13 min")
+        robot.assertTextDisplayed("18 min")
+        robot.assertTextDisplayed("1")
     }
 
     @Test
     fun `the empty state explains how to start`() {
         show()
 
-        composeRule.waitUntilExactlyOneExists(
-            hasText("No listening yet — play an episode and your stats will show up here"),
-            timeoutMillis = 5_000,
-        )
+        robot.awaitExactText("No listening yet — play an episode and your stats will show up here", timeoutMillis = 5_000,)
     }
 
     @Test
     fun `the hint bar is hidden in the empty state`() {
         show()
 
-        composeRule.waitUntilExactlyOneExists(
-            hasText("No listening yet — play an episode and your stats will show up here"),
-            timeoutMillis = 5_000,
-        )
+        robot.awaitExactText("No listening yet — play an episode and your stats will show up here", timeoutMillis = 5_000,)
 
-        composeRule.onNodeWithTag("hint-bar").assertDoesNotExist()
+        robot.assertTagAbsent("hint-bar")
     }
 }

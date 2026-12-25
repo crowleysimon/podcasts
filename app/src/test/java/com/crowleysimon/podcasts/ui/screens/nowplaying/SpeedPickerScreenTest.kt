@@ -1,11 +1,6 @@
 package com.crowleysimon.podcasts.ui.screens.nowplaying
 
 import android.content.Context
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
 import androidx.lifecycle.viewModelScope
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -25,7 +20,6 @@ import com.crowleysimon.podcasts.playback.PlaybackCoordinator
 import com.crowleysimon.podcasts.playback.PlayerState
 import com.crowleysimon.podcasts.settings.SettingsStore
 import com.crowleysimon.podcasts.testing.drainMainLooperUntil
-import com.crowleysimon.podcasts.testing.pressDownUntilRowDisplayed
 import com.crowleysimon.podcasts.testing.testSettingsStore
 import java.time.Clock
 import java.time.Instant
@@ -45,6 +39,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import com.crowleysimon.podcasts.testing.robots.SpeedPickerScreenRobot
 
 /**
  * SpeedPickerScreen had no render test — SpeedOptionsTest covers the option
@@ -54,7 +49,7 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class SpeedPickerScreenTest {
     @get:Rule
-    val composeRule = createComposeRule()
+    val robot = SpeedPickerScreenRobot()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private lateinit var context: Context
@@ -164,10 +159,10 @@ class SpeedPickerScreenTest {
             connection = connection,
             settings = settings,
         ).also { viewModels += it }
-        composeRule.setContent {
+        robot.setContent {
             SpeedPickerScreen(onClose = { closed++ }, viewModel = viewModel)
         }
-        composeRule.onNodeWithText(str(R.string.title_playback_speed)).assertIsDisplayed()
+        robot.assertTextDisplayed(str(R.string.title_playback_speed))
     }
 
     private fun str(id: Int, vararg args: Any): String =
@@ -180,16 +175,15 @@ class SpeedPickerScreenTest {
         showScreen(speed = 1.0f)
 
         listOf("0.9×", "0.95×", "1.0×", "1.05×", "1.1×", "1.15×", "1.2×", "1.25×", "1.5×", "1.75×", "2.0×")
-            .forEach { label -> composeRule.pressDownUntilRowDisplayed(label) }
-        composeRule.onNodeWithText(str(R.string.speed_current, "1.0"), substring = true)
-            .assertIsDisplayed()
+            .forEach { label -> robot.pressDownUntilRowDisplayed(label) }
+        robot.assertTextDisplayed(str(R.string.speed_current, "1.0"), substring = true)
     }
 
     @Test
     fun `no reset row without an episode override`() {
         showScreen(speed = 1.5f)
 
-        composeRule.onNodeWithText(str(R.string.speed_reset_default)).assertDoesNotExist()
+        robot.assertTextAbsent(str(R.string.speed_reset_default))
     }
 
     @Test
@@ -197,15 +191,15 @@ class SpeedPickerScreenTest {
         seedEpisode(speedOverride = 1.5f)
         showScreen(speed = 1.0f)
 
-        composeRule.pressDownUntilRowDisplayed(str(R.string.speed_reset_default))
+        robot.pressDownUntilRowDisplayed(str(R.string.speed_reset_default))
     }
 
     @Test
     fun `choosing a speed closes the picker`() {
         showScreen()
 
-        composeRule.pressDownUntilRowDisplayed("1.5×")
-        composeRule.onNodeWithText("1.5×").performClick()
+        robot.pressDownUntilRowDisplayed("1.5×")
+        robot.clickText("1.5×")
 
         assertEquals(1, closed)
     }
@@ -214,7 +208,7 @@ class SpeedPickerScreenTest {
     fun `the hint bar is hidden on the speed picker`() {
         showScreen()
 
-        composeRule.onNodeWithTag("hint-bar").assertDoesNotExist()
-        composeRule.onNodeWithText(str(R.string.hint_close)).assertDoesNotExist()
+        robot.assertTagAbsent("hint-bar")
+        robot.assertTextAbsent(str(R.string.hint_close))
     }
 }

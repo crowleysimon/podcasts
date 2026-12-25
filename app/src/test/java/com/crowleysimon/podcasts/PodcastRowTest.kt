@@ -1,9 +1,6 @@
 package com.crowleysimon.podcasts
 
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onNodeWithText
 import com.crowleysimon.podcasts.data.PodcastEntity
 import com.crowleysimon.podcasts.data.PodcastWithCounts
 import com.crowleysimon.podcasts.ui.components.PodcastRow
@@ -11,11 +8,12 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import com.crowleysimon.podcasts.testing.robots.PodcastRowRobot
 
 @RunWith(RobolectricTestRunner::class)
 class PodcastRowTest {
     @get:Rule
-    val composeRule = createComposeRule()
+    val robot = PodcastRowRobot()
 
     private fun podcast(errorMessage: String?) = PodcastEntity(
         id = "p1",
@@ -35,7 +33,7 @@ class PodcastRowTest {
     )
 
     private fun setRow(errorMessage: String?) {
-        composeRule.setContent {
+        robot.setContent {
             MaterialTheme {
                 PodcastRow(
                     item = PodcastWithCounts(
@@ -54,13 +52,13 @@ class PodcastRowTest {
     fun refreshErrorShowsTheInlineBanner() {
         setRow("HTTP 500")
 
-        composeRule.onNodeWithText("HTTP 500").assertIsDisplayed()
+        robot.assertTextDisplayed("HTTP 500")
     }
 
     @Test
     fun noRefreshErrorHidesTheBanner() {
         setRow(null)
 
-        composeRule.onNodeWithText("HTTP 500").assertDoesNotExist()
+        robot.assertTextAbsent("HTTP 500")
     }
 }

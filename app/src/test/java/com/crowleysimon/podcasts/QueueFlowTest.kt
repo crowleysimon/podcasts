@@ -1,10 +1,6 @@
 package com.crowleysimon.podcasts
 
 import android.view.KeyEvent
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
 import com.crowleysimon.podcasts.data.DownloadState
 import com.crowleysimon.podcasts.data.EpisodeEntity
 import com.crowleysimon.podcasts.data.PodcastRepository
@@ -24,6 +20,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.crowleysimon.podcasts.testing.robots.QueueFlowRobot
 
 @HiltAndroidTest
 @RunWith(RobolectricTestRunner::class)
@@ -33,7 +30,7 @@ class QueueFlowTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val robot = QueueFlowRobot()
 
     @get:Rule(order = 2)
     val playbackRule = PlaybackServiceRule()
@@ -98,23 +95,17 @@ class QueueFlowTest {
 
     @Test
     fun queueJumpKeepsTheRestOfTheQueue() {
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_STAR) }
-        composeRule.waitUntilExactlyOneExists(
-            androidx.compose.ui.test.hasText("2 Queue"),
-            timeoutMillis = 5_000,
-        )
-        composeRule.onNodeWithText("2 Queue").performClick()
+        robot.dispatchKey(KeyEvent.KEYCODE_STAR)
+        robot.awaitExactText("2 Queue", timeoutMillis = 5_000,)
+        robot.clickText("2 Queue")
 
-        composeRule.waitUntilExactlyOneExists(
-            androidx.compose.ui.test.hasText("Episode e2"),
-            timeoutMillis = 5_000,
-        )
-        composeRule.onNodeWithText("Episode e2").assertIsDisplayed()
+        robot.awaitExactText("Episode e2", timeoutMillis = 5_000,)
+        robot.assertTextDisplayed("Episode e2")
 
-        composeRule.onNodeWithText("Episode e2").performClick()
-        composeRule.waitUntil(timeoutMillis = 5_000) {
+        robot.clickText("Episode e2")
+        robot.waitUntil(timeoutMillis = 5_000) {
             // Room read of the queue order after the row click; the click does not pump.
-            composeRule.waitForIdle()
+            robot.waitForIdle()
             runBlocking { queue.queueEntries().map { it.episodeId } } == listOf("e2", "e1", "e3")
         }
         runBlocking { assertEquals(listOf("e2", "e1", "e3"), queue.queueEntries().map { it.episodeId }) }
@@ -122,35 +113,23 @@ class QueueFlowTest {
 
     @Test
     fun queueClearAsksForConfirmation() {
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_STAR) }
-        composeRule.waitUntilExactlyOneExists(
-            androidx.compose.ui.test.hasText("2 Queue"),
-            timeoutMillis = 5_000,
-        )
-        composeRule.onNodeWithText("2 Queue").performClick()
+        robot.dispatchKey(KeyEvent.KEYCODE_STAR)
+        robot.awaitExactText("2 Queue", timeoutMillis = 5_000,)
+        robot.clickText("2 Queue")
 
-        composeRule.waitUntilExactlyOneExists(
-            androidx.compose.ui.test.hasText("Clear queue"),
-            timeoutMillis = 5_000,
-        )
-        composeRule.onNodeWithText("Clear queue").performClick()
+        robot.awaitExactText("Clear queue", timeoutMillis = 5_000,)
+        robot.clickText("Clear queue")
 
-        composeRule.waitUntilExactlyOneExists(
-            androidx.compose.ui.test.hasText("Remove every episode from the queue?"),
-            timeoutMillis = 5_000,
-        )
+        robot.awaitExactText("Remove every episode from the queue?", timeoutMillis = 5_000,)
         runBlocking { assertEquals(3, queue.queueEntries().size) }
 
-        composeRule.onNodeWithText("Clear").performClick()
+        robot.clickText("Clear")
 
-        composeRule.waitUntil(timeoutMillis = 5_000) {
+        robot.waitUntil(timeoutMillis = 5_000) {
             // Room read of the emptied queue after "Clear"; the dialog click does not pump.
-            composeRule.waitForIdle()
+            robot.waitForIdle()
             runBlocking { queue.queueEntries().isEmpty() }
         }
-        composeRule.waitUntilExactlyOneExists(
-            androidx.compose.ui.test.hasText("Queue is empty — use Add to queue on an episode"),
-            timeoutMillis = 5_000,
-        )
+        robot.awaitExactText("Queue is empty — use Add to queue on an episode", timeoutMillis = 5_000,)
     }
 }
