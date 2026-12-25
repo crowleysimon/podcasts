@@ -2,16 +2,8 @@ package com.crowleysimon.podcasts.ui
 
 import android.content.Context
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performSemanticsAction
-import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.room.Room
@@ -68,6 +60,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.GraphicsMode
+import com.crowleysimon.podcasts.testing.robots.RowTextEllipsisRobot
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -76,7 +69,7 @@ class RowTextEllipsisTest {
     val mainDispatcherRule = MainDispatcherRule()
 
     @get:Rule
-    val composeRule = createComposeRule()
+    val robot = RowTextEllipsisRobot()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val clock = Clock.fixed(Instant.parse("2026-09-13T10:00:00Z"), ZoneId.of("UTC"))
@@ -135,9 +128,9 @@ class RowTextEllipsisTest {
 
     @Test
     fun podcastRowEllipsizesLongTitleAuthorAndError() {
-        composeRule.setContent {
+        robot.setContent {
             MaterialTheme {
-                Box(modifier = Modifier.width(200.dp)) {
+                Box(modifier = with(robot) { Modifier.strictWidth(200) }) {
                     PodcastRow(
                         item = PodcastWithCounts(
                             podcast = PodcastEntity(
@@ -166,21 +159,21 @@ class RowTextEllipsisTest {
             }
         }
 
-        val titleLayout = textLayoutFor(LONG_TITLE)
+        val titleLayout = robot.textLayout(LONG_TITLE)
         assertEquals("podcast title should cap at two lines", 2, titleLayout.lineCount)
         assertTrue(
             "podcast title should ellipsize",
             titleLayout.isLineEllipsized(titleLayout.lineCount - 1),
         )
 
-        val authorLayout = textLayoutFor(LONG_AUTHOR)
+        val authorLayout = robot.textLayout(LONG_AUTHOR)
         assertEquals("podcast author should stay on one line", 1, authorLayout.lineCount)
         assertTrue(
             "podcast author should ellipsize",
             authorLayout.isLineEllipsized(authorLayout.lineCount - 1),
         )
 
-        val errorLayout = textLayoutFor(LONG_ERROR)
+        val errorLayout = robot.textLayout(LONG_ERROR)
         assertEquals("podcast error should cap at two lines", 2, errorLayout.lineCount)
         assertTrue(
             "podcast error should ellipsize",
@@ -190,9 +183,9 @@ class RowTextEllipsisTest {
 
     @Test
     fun queueRowEllipsizesLongEpisodeTitle() {
-        composeRule.setContent {
+        robot.setContent {
             MaterialTheme {
-                Box(modifier = Modifier.width(200.dp)) {
+                Box(modifier = with(robot) { Modifier.strictWidth(200) }) {
                     QueueRow(
                         item = QueueListItem(
                             queueId = "q1",
@@ -217,7 +210,7 @@ class RowTextEllipsisTest {
             }
         }
 
-        val titleLayout = textLayoutFor(LONG_EPISODE_TITLE)
+        val titleLayout = robot.textLayout(LONG_EPISODE_TITLE)
         assertEquals("queue episode title should cap at two lines", 2, titleLayout.lineCount)
         assertTrue(
             "queue episode title should ellipsize",
@@ -285,24 +278,24 @@ class RowTextEllipsisTest {
             clock = clock,
         ).also { viewModels += it }
 
-        composeRule.setContent {
+        robot.setContent {
             MaterialTheme {
-                Box(modifier = Modifier.width(200.dp)) {
+                Box(modifier = with(robot) { Modifier.strictWidth(200) }) {
                     LinksScreen(episodeId = EPISODE_ID, onBack = {}, viewModel = viewModel)
                 }
             }
         }
 
-        composeRule.waitUntilExactlyOneExists(hasText(LONG_LINK_TEXT), timeoutMillis = 5_000)
+        robot.awaitExactText(LONG_LINK_TEXT, timeoutMillis = 5_000)
 
-        val textLayout = textLayoutFor(LONG_LINK_TEXT)
+        val textLayout = robot.textLayout(LONG_LINK_TEXT)
         assertEquals("link text should stay on one line", 1, textLayout.lineCount)
         assertTrue(
             "link text should ellipsize",
             textLayout.isLineEllipsized(textLayout.lineCount - 1),
         )
 
-        val urlLayout = textLayoutFor(LONG_LINK_URL)
+        val urlLayout = robot.textLayout(LONG_LINK_URL)
         assertEquals("link url should stay on one line", 1, urlLayout.lineCount)
         assertTrue(
             "link url should ellipsize",
@@ -318,9 +311,9 @@ class RowTextEllipsisTest {
             FakeRefresher(),
         ).also { viewModels += it }
 
-        composeRule.setContent {
+        robot.setContent {
             MaterialTheme {
-                Box(modifier = Modifier.width(200.dp)) {
+                Box(modifier = with(robot) { Modifier.strictWidth(200) }) {
                     PreviewScreen(
                         args = PreviewArgs(
                             feedUrl = "https://example.com/feed",
@@ -342,31 +335,21 @@ class RowTextEllipsisTest {
             }
         }
 
-        composeRule.waitUntilExactlyOneExists(
-            hasText(LONG_DESCRIPTION, substring = true),
-            timeoutMillis = 5_000,
-        )
+        robot.awaitExactText(LONG_DESCRIPTION, substring = true, timeoutMillis = 5_000,)
 
-        val titleLayout = textLayoutFor(LONG_TITLE)
+        val titleLayout = robot.textLayout(LONG_TITLE)
         assertEquals("preview title should cap at two lines", 2, titleLayout.lineCount)
         assertTrue(
             "preview title should ellipsize",
             titleLayout.isLineEllipsized(titleLayout.lineCount - 1),
         )
 
-        val descriptionLayout = textLayoutFor(LONG_DESCRIPTION, substring = true)
+        val descriptionLayout = robot.textLayout(LONG_DESCRIPTION, substring = true)
         assertEquals("preview description should cap at four lines", 4, descriptionLayout.lineCount)
         assertTrue(
             "preview description should ellipsize",
             descriptionLayout.isLineEllipsized(descriptionLayout.lineCount - 1),
         )
-    }
-
-    private fun textLayoutFor(text: String, substring: Boolean = false): TextLayoutResult {
-        val layouts = mutableListOf<TextLayoutResult>()
-        composeRule.onNodeWithText(text, substring = substring, useUnmergedTree = true)
-            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
-        return layouts.single()
     }
 
     private companion object {

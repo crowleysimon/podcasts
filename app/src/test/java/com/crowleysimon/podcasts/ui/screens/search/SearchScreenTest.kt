@@ -1,21 +1,7 @@
 package com.crowleysimon.podcasts.ui.screens.search
 
 import android.content.Context
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsNotFocused
-import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.hasAnyDescendant
-import androidx.compose.ui.test.hasSetTextAction
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.isSelected
-import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.pressKey
+import com.crowleysimon.podcasts.testing.robots.RobotKey
 import androidx.lifecycle.viewModelScope
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -45,6 +31,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import com.crowleysimon.podcasts.testing.robots.SearchScreenRobot
 
 /**
  * SearchScreen had no render test — SearchViewModelTest covers the state machine
@@ -54,7 +41,7 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class SearchScreenTest {
     @get:Rule
-    val composeRule = createComposeRule()
+    val robot = SearchScreenRobot()
 
     private lateinit var context: Context
     private lateinit var database: PodcastsDatabase
@@ -154,7 +141,7 @@ class SearchScreenTest {
     private fun showDraftScreen(client: PodcastSearchClient, term: String): SearchViewModel {
         val viewModel = SearchViewModel(podcasts, episodes, client, clock)
             .also { viewModels += it }
-        composeRule.setContent {
+        robot.setContent {
             SearchScreen(
                 controller = controller,
                 navigator = navigator,
@@ -162,8 +149,7 @@ class SearchScreenTest {
                 viewModel = viewModel,
             )
         }
-        composeRule.onNodeWithText(context.getString(R.string.search_field_prefix))
-            .assertIsDisplayed()
+        robot.assertTextDisplayed(context.getString(R.string.search_field_prefix))
         viewModel.setQuery(term)
         return viewModel
     }
@@ -179,11 +165,11 @@ class SearchScreenTest {
     fun `the prompt and the Down hint are on screen while the field holds focus`() {
         showScreen(StubClient(), "kotlin")
 
-        composeRule.onNodeWithText(str(R.string.title_search)).assertIsDisplayed()
+        robot.assertTextDisplayed(str(R.string.title_search))
         // The field owns focus, so the bar promises Down. OK would be swallowed
         // by the IME and Back would only backspace, so neither is shown.
-        composeRule.onNodeWithText("Results").assertIsDisplayed()
-        composeRule.onNodeWithText(str(R.string.hint_close)).assertDoesNotExist()
+        robot.assertTextDisplayed("Results")
+        robot.assertTextAbsent(str(R.string.hint_close))
     }
 
     @Test
@@ -191,24 +177,18 @@ class SearchScreenTest {
         val client = StubClient(listOf(itunes("Podnews Daily", "https://itunes.example/podnews")))
         showDraftScreen(client, "podnews")
 
-        composeRule.onNodeWithText("to search").assertIsDisplayed()
-        composeRule.onNodeWithText(str(R.string.search_no_results, "podnews")).assertDoesNotExist()
+        robot.assertTextDisplayed("to search")
+        robot.assertTextAbsent(str(R.string.search_no_results, "podnews"))
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
+        robot.pressDirectionDown()
 
-        composeRule.waitUntil(timeoutMillis = 5_000) { client.calls == listOf("podnews") }
-        composeRule.waitUntilExactlyOneExists(hasText("Podnews Daily"), timeoutMillis = 5_000)
-        composeRule.onNode(hasSetTextAction()).assertIsNotFocused()
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodes(
-                isSelected() and hasAnyDescendant(hasText("Podnews Daily")),
-                useUnmergedTree = true,
-            ).fetchSemanticsNodes().isNotEmpty()
+        robot.waitUntil(timeoutMillis = 5_000) { client.calls == listOf("podnews") }
+        robot.awaitExactText("Podnews Daily", timeoutMillis = 5_000)
+        robot.assertTextInputNotFocused()
+        robot.waitUntil(timeoutMillis = 5_000) {
+            (robot.selectedRowCount("Podnews Daily") > 0)
         }
-        composeRule.onNode(
-            isSelected() and hasAnyDescendant(hasText("Podnews Daily")),
-            useUnmergedTree = true,
-        ).assertIsSelected()
+        robot.assertSelectedRow("Podnews Daily")
     }
 
     @Test
@@ -216,14 +196,11 @@ class SearchScreenTest {
         val client = StubClient()
         showDraftScreen(client, "podnews")
 
-        composeRule.onNodeWithText(str(R.string.search_no_results, "podnews")).assertDoesNotExist()
+        robot.assertTextAbsent(str(R.string.search_no_results, "podnews"))
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
+        robot.pressDirectionDown()
 
-        composeRule.waitUntilExactlyOneExists(
-            hasText(str(R.string.search_no_results, "podnews")),
-            timeoutMillis = 5_000,
-        )
+        robot.awaitExactText(str(R.string.search_no_results, "podnews"), timeoutMillis = 5_000,)
         assertEquals(listOf("podnews"), client.calls)
     }
 
@@ -232,8 +209,8 @@ class SearchScreenTest {
         seedLocal()
         showScreen(StubClient(), "kotlin")
 
-        composeRule.waitUntilExactlyOneExists(hasText("IN YOUR SUBSCRIPTIONS"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("Kotlin on Android").assertIsDisplayed()
+        robot.awaitExactText("IN YOUR SUBSCRIPTIONS", timeoutMillis = 5_000)
+        robot.assertTextDisplayed("Kotlin on Android")
     }
 
     @Test
@@ -241,9 +218,9 @@ class SearchScreenTest {
         seedLocal()
         showScreen(StubClient(listOf(itunes("Kotlin Podcast", "https://itunes.example/feed", 3))), "kotlin")
 
-        composeRule.waitUntilExactlyOneExists(hasText("APPLE PODCASTS"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("Kotlin Podcast").assertIsDisplayed()
-        composeRule.onNodeWithText("Itunes Author · Tech · 3 episodes").assertIsDisplayed()
+        robot.awaitExactText("APPLE PODCASTS", timeoutMillis = 5_000)
+        robot.assertTextDisplayed("Kotlin Podcast")
+        robot.assertTextDisplayed("Itunes Author · Tech · 3 episodes")
     }
 
     @Test
@@ -253,16 +230,16 @@ class SearchScreenTest {
         }
         showScreen(StubClient(listOf(itunes("Tech Talk", "https://example.com/feed"))), "tech")
 
-        composeRule.waitUntilExactlyOneExists(hasText(str(R.string.search_subscribed)), timeoutMillis = 5_000)
+        robot.awaitExactText(str(R.string.search_subscribed), timeoutMillis = 5_000)
     }
 
     @Test
     fun `opening a local episode pushes the episode screen`() {
         seedLocal()
         showScreen(StubClient(), "kotlin")
-        composeRule.waitUntilExactlyOneExists(hasText("Kotlin on Android"), timeoutMillis = 5_000)
+        robot.awaitExactText("Kotlin on Android", timeoutMillis = 5_000)
 
-        composeRule.onNodeWithText("Kotlin on Android").performClick()
+        robot.clickText("Kotlin on Android")
 
         assertEquals(Screen.Episode("e1"), navigator.current)
     }
@@ -273,8 +250,8 @@ class SearchScreenTest {
 
         // Once Down hands focus to the results list, OK and Back are
         // self-evident, so the hint bar hides its dock.
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onNodeWithTag("hint-bar").assertDoesNotExist()
-        composeRule.onNodeWithText(str(R.string.hint_close)).assertDoesNotExist()
+        robot.pressDirectionDown()
+        robot.assertTagAbsent("hint-bar")
+        robot.assertTextAbsent(str(R.string.hint_close))
     }
 }

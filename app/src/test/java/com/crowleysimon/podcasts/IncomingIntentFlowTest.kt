@@ -4,10 +4,6 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.text.SpannableString
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.AndroidComposeTestRule
-import androidx.compose.ui.test.onNodeWithText
 import androidx.core.net.toUri
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.rules.ActivityScenarioRule
@@ -32,6 +28,7 @@ import org.junit.rules.ExternalResource
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.crowleysimon.podcasts.testing.robots.IncomingIntentFlowRobot
 
 @HiltAndroidTest
 @RunWith(RobolectricTestRunner::class)
@@ -67,14 +64,7 @@ class IncomingIntentFlowTest {
 
     @get:Rule(order = 2)
     @Suppress("DEPRECATION")
-    val composeRule = AndroidComposeTestRule(
-        activityRule = ActivityScenarioRule<MainActivity>(sendIntent(INITIAL_SHARED_URL)),
-        activityProvider = { rule ->
-            var activity: MainActivity? = null
-            rule.scenario.onActivity { activity = it }
-            requireNotNull(activity)
-        },
-    )
+    val robot = IncomingIntentFlowRobot(INITIAL_SHARED_URL)
 
     @Inject
     lateinit var database: PodcastsDatabase
@@ -94,10 +84,10 @@ class IncomingIntentFlowTest {
     @Test
     fun coldLaunchActionSendOpensAddUrlAndFetchesPreviewWithoutSubscribing() {
         val expectedPreview = context.getString(R.string.addurl_preview, "Shared Show")
-        composeRule.waitUntilExactlyOneExists(hasText(context.getString(R.string.title_add_by_url)), timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(hasText(INITIAL_SHARED_URL), timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(hasText(expectedPreview), timeoutMillis = 5_000)
-        composeRule.onNodeWithText(expectedPreview).assertIsDisplayed()
+        robot.awaitExactText(context.getString(R.string.title_add_by_url), timeoutMillis = 5_000)
+        robot.awaitExactText(INITIAL_SHARED_URL, timeoutMillis = 5_000)
+        robot.awaitExactText(expectedPreview, timeoutMillis = 5_000)
+        robot.assertTextDisplayed(expectedPreview)
         assertNull(runBlocking { podcasts.getPodcastByUrl(INITIAL_SHARED_URL) })
     }
 
@@ -106,14 +96,14 @@ class IncomingIntentFlowTest {
         deliverIntent(Intent(Intent.ACTION_VIEW, "itpc://shows.example/itpc.xml".toUri()))
 
         val itpcPreview = context.getString(R.string.addurl_preview, "Itpc Show")
-        composeRule.waitUntilExactlyOneExists(hasText(ITPC_NORMALIZED_URL), timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(hasText(itpcPreview), timeoutMillis = 5_000)
+        robot.awaitExactText(ITPC_NORMALIZED_URL, timeoutMillis = 5_000)
+        robot.awaitExactText(itpcPreview, timeoutMillis = 5_000)
 
         deliverIntent(Intent(Intent.ACTION_VIEW, "pcast:https://shows.example/pcast.xml".toUri()))
 
         val pcastPreview = context.getString(R.string.addurl_preview, "Pcast Show")
-        composeRule.waitUntilExactlyOneExists(hasText(PCAST_NORMALIZED_URL), timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(hasText(pcastPreview), timeoutMillis = 5_000)
+        robot.awaitExactText(PCAST_NORMALIZED_URL, timeoutMillis = 5_000)
+        robot.awaitExactText(pcastPreview, timeoutMillis = 5_000)
     }
 
     @Test
@@ -124,18 +114,15 @@ class IncomingIntentFlowTest {
         deliverIntent(intent)
 
         val expectedPreview = context.getString(R.string.addurl_preview, "Prose Show")
-        composeRule.waitUntilExactlyOneExists(hasText(PROSE_SHARED_URL), timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(hasText(expectedPreview), timeoutMillis = 5_000)
+        robot.awaitExactText(PROSE_SHARED_URL, timeoutMillis = 5_000)
+        robot.awaitExactText(expectedPreview, timeoutMillis = 5_000)
     }
 
     @Test
     fun newIntentActionViewHttpFeedShowsHttpsOnlyError() {
         deliverIntent(Intent(Intent.ACTION_VIEW, "feed:http://insecure.example/feed.xml".toUri()))
 
-        composeRule.waitUntilExactlyOneExists(
-            hasText(context.getString(R.string.addurl_https_only)),
-            timeoutMillis = 5_000,
-        )
+        robot.awaitExactText(context.getString(R.string.addurl_https_only), timeoutMillis = 5_000,)
     }
 
     @Test
@@ -154,11 +141,8 @@ class IncomingIntentFlowTest {
         }
         deliverIntent(Intent(Intent.ACTION_VIEW, Uri.fromFile(opmlFile)))
 
-        composeRule.waitUntilExactlyOneExists(hasText(context.getString(R.string.title_more)), timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(
-            hasText("1 added, 0 already subscribed, 0 failed"),
-            timeoutMillis = 5_000,
-        )
+        robot.awaitExactText(context.getString(R.string.title_more), timeoutMillis = 5_000)
+        robot.awaitExactText("1 added, 0 already subscribed, 0 failed", timeoutMillis = 5_000,)
         assertNotNull(runBlocking { podcasts.getPodcastByUrl("https://imported.example/feed.xml") })
     }
 
@@ -179,11 +163,8 @@ class IncomingIntentFlowTest {
         val intent = Intent(Intent.ACTION_VIEW).setDataAndType(Uri.fromFile(opmlFile), "text/x-opml")
         deliverIntent(intent)
 
-        composeRule.waitUntilExactlyOneExists(hasText(context.getString(R.string.title_more)), timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(
-            hasText("1 added, 0 already subscribed, 0 failed"),
-            timeoutMillis = 5_000,
-        )
+        robot.awaitExactText(context.getString(R.string.title_more), timeoutMillis = 5_000)
+        robot.awaitExactText("1 added, 0 already subscribed, 0 failed", timeoutMillis = 5_000,)
         assertNotNull(runBlocking { podcasts.getPodcastByUrl("https://mime.example/feed.xml") })
     }
 
@@ -203,16 +184,14 @@ class IncomingIntentFlowTest {
         }
         val intent = Intent(Intent.ACTION_VIEW).setDataAndType(Uri.fromFile(xmlFile), "text/xml")
         deliverIntent(intent)
-        composeRule.waitForIdle()
+        robot.waitForIdle()
 
-        composeRule.onNodeWithText(context.getString(R.string.title_add_by_url)).assertIsDisplayed()
+        robot.assertTextDisplayed(context.getString(R.string.title_add_by_url))
         assertNull(runBlocking { podcasts.getPodcastByUrl("https://ignored.example/feed.xml") })
     }
 
     private fun deliverIntent(intent: Intent) {
-        composeRule.runOnUiThread {
-            composeRule.activity.handleIncomingIntent(intent)
-        }
+        robot.deliverIntent(intent)
     }
 
     private companion object {

@@ -1,9 +1,6 @@
 package com.crowleysimon.podcasts
 
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onNodeWithContentDescription
 import com.crowleysimon.podcasts.data.EpisodeEntity
 import com.crowleysimon.podcasts.playback.PlayerState
 import com.crowleysimon.podcasts.ui.components.MiniPlayer
@@ -11,11 +8,12 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import com.crowleysimon.podcasts.testing.robots.MiniPlayerGlyphRobot
 
 @RunWith(RobolectricTestRunner::class)
 class MiniPlayerGlyphTest {
     @get:Rule
-    val composeRule = createComposeRule()
+    val robot = MiniPlayerGlyphRobot()
 
     private fun episode() = EpisodeEntity(
         id = "e1",
@@ -48,7 +46,7 @@ class MiniPlayerGlyphTest {
     )
 
     private fun setMiniPlayer(isPlaying: Boolean) {
-        composeRule.setContent {
+        robot.setContent {
             MaterialTheme {
                 MiniPlayer(
                     state = PlayerState(isPlaying = isPlaying),
@@ -63,13 +61,13 @@ class MiniPlayerGlyphTest {
     fun playingShowsThePauseGlyph() {
         setMiniPlayer(isPlaying = true)
 
-        composeRule.onNodeWithContentDescription("Pause").assertIsDisplayed()
+        robot.assertDescriptionDisplayed("Pause")
     }
 
     @Test
     fun pausedShowsThePlayGlyph() {
         setMiniPlayer(isPlaying = false)
 
-        composeRule.onNodeWithContentDescription("Play").assertIsDisplayed()
+        robot.assertDescriptionDisplayed("Play")
     }
 }

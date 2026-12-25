@@ -1,11 +1,6 @@
 package com.crowleysimon.podcasts.ui.screens.queue
 
 import android.content.Context
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
 import androidx.lifecycle.viewModelScope
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -39,6 +34,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import com.crowleysimon.podcasts.testing.robots.QueueMoreScreenRobot
 
 /**
  * QueueMoreScreen had no render test. It has two distinct action sets — whole
@@ -47,7 +43,7 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class QueueMoreScreenTest {
     @get:Rule
-    val composeRule = createComposeRule()
+    val robot = QueueMoreScreenRobot()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private lateinit var context: Context
@@ -138,7 +134,7 @@ class QueueMoreScreenTest {
             coordinator = PlaybackCoordinator(connection, queue, episodes, settings),
             connection = connection,
         ).also { viewModels += it }
-        composeRule.setContent {
+        robot.setContent {
             QueueMoreScreen(
                 episodeId = episodeId,
                 navigator = navigator,
@@ -146,7 +142,7 @@ class QueueMoreScreenTest {
                 viewModel = viewModel,
             )
         }
-        composeRule.onNodeWithText(str(R.string.title_queue_options)).assertIsDisplayed()
+        robot.assertTextDisplayed(str(R.string.title_queue_options))
     }
 
     private fun str(id: Int, vararg args: Any): String =
@@ -157,12 +153,10 @@ class QueueMoreScreenTest {
         seedEpisodes("e1", "e2")
         showScreen(episodeId = null)
 
-        composeRule.onNodeWithText("1 " + str(R.string.queue_clear)).assertIsDisplayed()
-        composeRule.onNodeWithText("2 " + str(R.string.queue_mark_all_played_and_clear)).assertIsDisplayed()
-        composeRule.onNodeWithText(
-            str(R.string.queue_play_next),
-            substring = true,
-        ).assertDoesNotExist()
+        robot.assertTextDisplayed("1 " + str(R.string.queue_clear))
+        robot.assertTextDisplayed("2 " + str(R.string.queue_mark_all_played_and_clear))
+        robot.assertTextAbsent(str(R.string.queue_play_next),
+            substring = true,)
     }
 
     @Test
@@ -170,13 +164,13 @@ class QueueMoreScreenTest {
         seedEpisodes("e1", "e2")
         showScreen(episodeId = "e1")
 
-        composeRule.onNodeWithText("1 " + str(R.string.queue_play_next)).assertIsDisplayed()
-        composeRule.onNodeWithText("2 " + str(R.string.queue_move_up)).assertIsDisplayed()
-        composeRule.onNodeWithText("3 " + str(R.string.queue_move_down)).assertIsDisplayed()
-        composeRule.onNodeWithText("4 " + str(R.string.queue_remove)).assertIsDisplayed()
-        composeRule.onNodeWithText("5 " + str(R.string.queue_add_to_top)).assertIsDisplayed()
-        composeRule.onNodeWithText("6 " + str(R.string.action_open_episode)).assertIsDisplayed()
-        composeRule.onNodeWithText("1 " + str(R.string.queue_clear)).assertDoesNotExist()
+        robot.assertTextDisplayed("1 " + str(R.string.queue_play_next))
+        robot.assertTextDisplayed("2 " + str(R.string.queue_move_up))
+        robot.assertTextDisplayed("3 " + str(R.string.queue_move_down))
+        robot.assertTextDisplayed("4 " + str(R.string.queue_remove))
+        robot.assertTextDisplayed("5 " + str(R.string.queue_add_to_top))
+        robot.assertTextDisplayed("6 " + str(R.string.action_open_episode))
+        robot.assertTextAbsent("1 " + str(R.string.queue_clear))
     }
 
     @Test
@@ -184,7 +178,7 @@ class QueueMoreScreenTest {
         seedEpisodes("e1")
         showScreen(episodeId = "not-queued")
 
-        composeRule.onNodeWithText("1 " + str(R.string.queue_clear)).assertIsDisplayed()
+        robot.assertTextDisplayed("1 " + str(R.string.queue_clear))
     }
 
     @Test
@@ -192,7 +186,7 @@ class QueueMoreScreenTest {
         seedEpisodes("e1")
         showScreen(episodeId = "e1")
 
-        composeRule.onNodeWithText("6 " + str(R.string.action_open_episode)).performClick()
+        robot.clickText("6 " + str(R.string.action_open_episode))
 
         assertEquals(Screen.Episode("e1"), navigator.current)
     }
@@ -202,11 +196,11 @@ class QueueMoreScreenTest {
         seedEpisodes("e1", "e2")
         showScreen(episodeId = null)
 
-        composeRule.onNodeWithText("1 " + str(R.string.queue_clear)).performClick()
-        composeRule.onNodeWithText(str(R.string.queue_clear_message)).assertIsDisplayed()
-        composeRule.onNodeWithText(str(R.string.queue_clear_confirm)).performClick()
+        robot.clickText("1 " + str(R.string.queue_clear))
+        robot.assertTextDisplayed(str(R.string.queue_clear_message))
+        robot.clickText(str(R.string.queue_clear_confirm))
 
-        composeRule.waitUntil(5_000) { runBlocking { queue.queueEntries().isEmpty() } }
+        robot.waitUntil(5_000) { runBlocking { queue.queueEntries().isEmpty() } }
         runBlocking { assertEquals(0, queue.queueEntries().size) }
     }
 
@@ -215,7 +209,7 @@ class QueueMoreScreenTest {
         seedEpisodes("e1")
         showScreen(episodeId = null)
 
-        composeRule.onNodeWithTag("hint-bar").assertDoesNotExist()
-        composeRule.onNodeWithText(str(R.string.hint_close)).assertDoesNotExist()
+        robot.assertTagAbsent("hint-bar")
+        robot.assertTextAbsent(str(R.string.hint_close))
     }
 }

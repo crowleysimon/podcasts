@@ -1,18 +1,11 @@
 package com.crowleysimon.podcasts.ui
 
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
 import android.content.Context
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performSemanticsAction
-import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewModelScope
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -54,6 +47,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.GraphicsMode
+import com.crowleysimon.podcasts.testing.robots.LongRowTextEllipsisRobot
 
 /**
  * Long row text used to be clipped mid-word because the labels set maxLines
@@ -68,7 +62,7 @@ class LongRowTextEllipsisTest {
     val mainDispatcherRule = MainDispatcherRule()
 
     @get:Rule
-    val composeRule = createComposeRule()
+    val robot = LongRowTextEllipsisRobot()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val clock = Clock.fixed(Instant.parse("2026-09-13T10:00:00Z"), ZoneId.of("UTC"))
@@ -114,7 +108,7 @@ class LongRowTextEllipsisTest {
         seedDownloadedEpisode()
         showDownloads(width = 320.dp)
 
-        val layout = textLayoutFor(LONG_DOWNLOAD_TITLE)
+        val layout = robot.textLayout(LONG_DOWNLOAD_TITLE)
         assertEquals("downloads title should use two lines", 2, layout.lineCount)
         assertTrue("downloads title should end in an ellipsis", layout.isLineEllipsized(1))
     }
@@ -124,7 +118,7 @@ class LongRowTextEllipsisTest {
         seedDownloadedEpisode()
         showDownloads(width = 200.dp)
 
-        val layout = textLayoutFor(LONG_DOWNLOAD_TITLE)
+        val layout = robot.textLayout(LONG_DOWNLOAD_TITLE)
         assertEquals("downloads title should use two lines", 2, layout.lineCount)
         assertTrue("downloads title should end in an ellipsis", layout.isLineEllipsized(1))
     }
@@ -133,7 +127,7 @@ class LongRowTextEllipsisTest {
     fun `a long queue show name ellipsizes at 320dp`() {
         showQueueRow(width = 320.dp)
 
-        val layout = textLayoutFor(LONG_SHOW_TITLE)
+        val layout = robot.textLayout(LONG_SHOW_TITLE)
         assertEquals("queue show name should stay on one line", 1, layout.lineCount)
         assertTrue("queue show name should end in an ellipsis", layout.isLineEllipsized(0))
     }
@@ -142,7 +136,7 @@ class LongRowTextEllipsisTest {
     fun `a long queue show name ellipsizes at 200dp`() {
         showQueueRow(width = 200.dp)
 
-        val layout = textLayoutFor(LONG_SHOW_TITLE)
+        val layout = robot.textLayout(LONG_SHOW_TITLE)
         assertEquals("queue show name should stay on one line", 1, layout.lineCount)
         assertTrue("queue show name should end in an ellipsis", layout.isLineEllipsized(0))
     }
@@ -151,7 +145,7 @@ class LongRowTextEllipsisTest {
     fun `a long now playing show name ellipsizes at 320dp`() {
         showNowPlayingRow(width = 320.dp)
 
-        val layout = textLayoutFor(LONG_SHOW_TITLE)
+        val layout = robot.textLayout(LONG_SHOW_TITLE)
         assertEquals("now playing show name should stay on one line", 1, layout.lineCount)
         assertTrue("now playing show name should end in an ellipsis", layout.isLineEllipsized(0))
     }
@@ -160,11 +154,11 @@ class LongRowTextEllipsisTest {
     fun `a long now playing row ellipsizes its show name and caps its title at 200dp`() {
         showNowPlayingRow(width = 200.dp)
 
-        val showLayout = textLayoutFor(LONG_SHOW_TITLE)
+        val showLayout = robot.textLayout(LONG_SHOW_TITLE)
         assertEquals("now playing show name should stay on one line", 1, showLayout.lineCount)
         assertTrue("now playing show name should end in an ellipsis", showLayout.isLineEllipsized(0))
 
-        val titleLayout = textLayoutFor("Now playing: $LONG_DOWNLOAD_TITLE")
+        val titleLayout = robot.textLayout("Now playing: $LONG_DOWNLOAD_TITLE")
         assertEquals("now playing title should use two lines", 2, titleLayout.lineCount)
         assertTrue("now playing title should end in an ellipsis", titleLayout.isLineEllipsized(1))
     }
@@ -228,9 +222,9 @@ class LongRowTextEllipsisTest {
             settings = settings,
             clock = clock,
         ).also { viewModels += it }
-        composeRule.setContent {
+        robot.setContent {
             MaterialTheme {
-                Box(modifier = Modifier.width(width)) {
+                Box(modifier = with(robot) { Modifier.strictWidth(width) }) {
                     DownloadsScreen(
                         navigator = navigator,
                         controller = AppController(navigator),
@@ -239,13 +233,13 @@ class LongRowTextEllipsisTest {
                 }
             }
         }
-        composeRule.waitUntilExactlyOneExists(hasText(LONG_DOWNLOAD_TITLE), timeoutMillis = 5_000)
+        robot.awaitExactText(LONG_DOWNLOAD_TITLE, timeoutMillis = 5_000)
     }
 
     private fun showQueueRow(width: Dp) {
-        composeRule.setContent {
+        robot.setContent {
             MaterialTheme {
-                Box(modifier = Modifier.width(width)) {
+                Box(modifier = with(robot) { Modifier.strictWidth(width) }) {
                     QueueRow(
                         item = QueueListItem(
                             queueId = "q1",
@@ -272,9 +266,9 @@ class LongRowTextEllipsisTest {
     }
 
     private fun showNowPlayingRow(width: Dp) {
-        composeRule.setContent {
+        robot.setContent {
             MaterialTheme {
-                Box(modifier = Modifier.width(width)) {
+                Box(modifier = with(robot) { Modifier.strictWidth(width) }) {
                     QueueNowPlayingRow(
                         item = QueueListItem(
                             queueId = "q1",
@@ -299,13 +293,6 @@ class LongRowTextEllipsisTest {
                 }
             }
         }
-    }
-
-    private fun textLayoutFor(text: String): TextLayoutResult {
-        val layouts = mutableListOf<TextLayoutResult>()
-        composeRule.onNodeWithText(text, useUnmergedTree = true)
-            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
-        return layouts.single()
     }
 
     private companion object {

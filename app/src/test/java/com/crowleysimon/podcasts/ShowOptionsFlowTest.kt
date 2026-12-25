@@ -3,12 +3,6 @@ package com.crowleysimon.podcasts
 import android.content.Context
 import android.content.Intent
 import android.view.KeyEvent
-import androidx.compose.ui.test.hasAnyAncestor
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.isDialog
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import com.crowleysimon.podcasts.data.DownloadState
 import com.crowleysimon.podcasts.data.EpisodeEntity
@@ -32,6 +26,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.crowleysimon.podcasts.testing.robots.ShowOptionsFlowRobot
 
 /**
  * Per-show options (`ShowMoreScreen`) driven through the real Hilt graph, real
@@ -54,7 +49,7 @@ class ShowOptionsFlowTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val robot = ShowOptionsFlowRobot()
 
     @Inject
     lateinit var podcasts: PodcastRepository
@@ -117,34 +112,34 @@ class ShowOptionsFlowTest {
     }
 
     private fun press(keyCode: Int) {
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(keyCode) }
-        composeRule.waitForIdle()
+        robot.runOnActivity { dispatchKey(keyCode) }
+        robot.waitForIdle()
     }
 
     private fun pressBack() {
-        composeRule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
-        composeRule.waitForIdle()
+        robot.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        robot.waitForIdle()
     }
 
     private fun hold(keyCode: Int, repeats: Int = 3) {
         for (event in holdKeyEvents(keyCode, repeats)) {
-            composeRule.runOnUiThread { composeRule.activity.dispatchKeyEvent(event) }
-            composeRule.waitForIdle()
+            robot.runOnActivity { dispatchKeyEvent(event) }
+            robot.waitForIdle()
         }
     }
 
     private fun openShowOptions() {
-        composeRule.waitUntilExactlyOneExists(hasText("Podcasts"), timeoutMillis = 5_000)
+        robot.awaitExactText("Podcasts", timeoutMillis = 5_000)
         press(KeyEvent.KEYCODE_STAR)
-        composeRule.waitUntilExactlyOneExists(hasText("3 Subscriptions"), timeoutMillis = 5_000)
+        robot.awaitExactText("3 Subscriptions", timeoutMillis = 5_000)
         press(KeyEvent.KEYCODE_3)
-        composeRule.waitUntilExactlyOneExists(hasText(SHOW_TITLE), timeoutMillis = 5_000)
+        robot.awaitExactText(SHOW_TITLE, timeoutMillis = 5_000)
         press(KeyEvent.KEYCODE_DPAD_CENTER)
-        composeRule.waitUntilExactlyOneExists(hasText("Filter: All"), timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(hasText(EPISODE_TITLE), timeoutMillis = 5_000)
+        robot.awaitExactText("Filter: All", timeoutMillis = 5_000)
+        robot.awaitExactText(EPISODE_TITLE, timeoutMillis = 5_000)
         press(KeyEvent.KEYCODE_STAR)
-        composeRule.waitUntilExactlyOneExists(hasText("Show options"), timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(hasText("1 Refresh this show"), timeoutMillis = 5_000)
+        robot.awaitExactText("Show options", timeoutMillis = 5_000)
+        robot.awaitExactText("1 Refresh this show", timeoutMillis = 5_000)
     }
 
     @Test
@@ -152,57 +147,45 @@ class ShowOptionsFlowTest {
         openShowOptions()
 
         // 2 cycles Auto-download: default count is 3, so Off -> On (newest 5) -> Off -> On (newest 10).
-        composeRule.waitUntilExactlyOneExists(
-            hasText("2 Auto-download: Off — OK for newest 5"),
-            timeoutMillis = 5_000,
-        )
+        robot.awaitExactText("2 Auto-download: Off — OK for newest 5", timeoutMillis = 5_000,)
         press(KeyEvent.KEYCODE_2)
-        composeRule.waitUntilExactlyOneExists(
-            hasText("2 Auto-download: newest 5 — OK for off"),
-            timeoutMillis = 5_000,
-        )
+        robot.awaitExactText("2 Auto-download: newest 5 — OK for off", timeoutMillis = 5_000,)
         val afterFirstToggle = runBlocking { podcasts.getPodcast(podcastId) }!!
         assertTrue("autoDownload must be enabled", afterFirstToggle.autoDownload)
         assertEquals(5, afterFirstToggle.autoDownloadCount)
 
         press(KeyEvent.KEYCODE_2)
-        composeRule.waitUntilExactlyOneExists(
-            hasText("2 Auto-download: Off — OK for newest 10"),
-            timeoutMillis = 5_000,
-        )
+        robot.awaitExactText("2 Auto-download: Off — OK for newest 10", timeoutMillis = 5_000,)
         assertFalse("autoDownload must turn off on second press", runBlocking { podcasts.getPodcast(podcastId) }!!.autoDownload)
 
         press(KeyEvent.KEYCODE_2)
-        composeRule.waitUntilExactlyOneExists(
-            hasText("2 Auto-download: newest 10 — OK for off"),
-            timeoutMillis = 5_000,
-        )
+        robot.awaitExactText("2 Auto-download: newest 10 — OK for off", timeoutMillis = 5_000,)
         val afterThirdToggle = runBlocking { podcasts.getPodcast(podcastId) }!!
         assertTrue("autoDownload must re-enable", afterThirdToggle.autoDownload)
         assertEquals(10, afterThirdToggle.autoDownloadCount)
 
         // 4 cycles Skip intro: Off -> 15 s -> 30 s.
-        composeRule.waitUntilExactlyOneExists(hasText("4 Skip intro: Off"), timeoutMillis = 5_000)
+        robot.awaitExactText("4 Skip intro: Off", timeoutMillis = 5_000)
         press(KeyEvent.KEYCODE_4)
-        composeRule.waitUntilExactlyOneExists(hasText("4 Skip intro: 15 s"), timeoutMillis = 5_000)
+        robot.awaitExactText("4 Skip intro: 15 s", timeoutMillis = 5_000)
         assertEquals(15_000L, runBlocking { podcasts.getPodcast(podcastId) }!!.skipFirstMs)
 
         press(KeyEvent.KEYCODE_4)
-        composeRule.waitUntilExactlyOneExists(hasText("4 Skip intro: 30 s"), timeoutMillis = 5_000)
+        robot.awaitExactText("4 Skip intro: 30 s", timeoutMillis = 5_000)
         assertEquals(30_000L, runBlocking { podcasts.getPodcast(podcastId) }!!.skipFirstMs)
 
         // 5 cycles Skip outro: Off -> 15 s.
-        composeRule.waitUntilExactlyOneExists(hasText("5 Skip outro: Off"), timeoutMillis = 5_000)
+        robot.awaitExactText("5 Skip outro: Off", timeoutMillis = 5_000)
         press(KeyEvent.KEYCODE_5)
-        composeRule.waitUntilExactlyOneExists(hasText("5 Skip outro: 15 s"), timeoutMillis = 5_000)
+        robot.awaitExactText("5 Skip outro: 15 s", timeoutMillis = 5_000)
         assertEquals(15_000L, runBlocking { podcasts.getPodcast(podcastId) }!!.skipLastMs)
 
         // Held 3 (Notify) must toggle exactly once across a 4-event hold stream.
         val notifyBefore = runBlocking { podcasts.getPodcast(podcastId) }!!.notifyNewEpisodes
         hold(KeyEvent.KEYCODE_3, repeats = 3)
         val expectedNotify = !notifyBefore
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.waitForIdle()
+        robot.waitUntil(timeoutMillis = 5_000) {
+            robot.waitForIdle()
             runBlocking { podcasts.getPodcast(podcastId)?.notifyNewEpisodes == expectedNotify }
         }
         assertEquals(expectedNotify, runBlocking { podcasts.getPodcast(podcastId) }!!.notifyNewEpisodes)
@@ -214,36 +197,28 @@ class ShowOptionsFlowTest {
 
         val message = context.getString(R.string.show_more_unsubscribe_message, SHOW_TITLE)
         press(KeyEvent.KEYCODE_7)
-        composeRule.waitUntilExactlyOneExists(hasText(message), timeoutMillis = 5_000)
+        robot.awaitExactText(message, timeoutMillis = 5_000)
         assertNotNull("opening dialog must not delete the show", runBlocking { podcasts.getPodcast(podcastId) })
 
         // Cancel dismisses the confirmation dialog without deleting the show.
-        composeRule.onNode(
-            hasText(context.getString(R.string.common_cancel)) and hasAnyAncestor(isDialog()),
-        ).performClick()
-        composeRule.waitUntilDoesNotExist(hasText(message), timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(hasText("Show options"), timeoutMillis = 5_000)
+        robot.clickDialogText(context.getString(R.string.common_cancel))
+        robot.awaitAbsentText(message, timeoutMillis = 5_000)
+        robot.awaitExactText("Show options", timeoutMillis = 5_000)
         assertNotNull("cancelling dialog must keep the show", runBlocking { podcasts.getPodcast(podcastId) })
 
         // Re-open Unsubscribe and confirm: deletes the show and pops both
         // ShowMore and Show, landing back on Subscriptions.
         press(KeyEvent.KEYCODE_7)
-        composeRule.waitUntilExactlyOneExists(hasText(message), timeoutMillis = 5_000)
-        composeRule.onNodeWithTag("confirm-action").performClick()
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.waitForIdle()
+        robot.awaitExactText(message, timeoutMillis = 5_000)
+        robot.clickTag("confirm-action")
+        robot.waitUntil(timeoutMillis = 5_000) {
+            robot.waitForIdle()
             runBlocking { podcasts.activePodcasts().isEmpty() }
         }
         assertTrue("confirmed unsubscribe must remove the show from active podcasts", runBlocking { podcasts.activePodcasts().isEmpty() })
         assertNotNull("confirmed unsubscribe must mark deletedAt", runBlocking { podcasts.getPodcast(podcastId)?.deletedAt })
-        composeRule.waitUntilExactlyOneExists(
-            hasText(context.getString(R.string.title_subscriptions)),
-            timeoutMillis = 5_000,
-        )
-        composeRule.waitUntilExactlyOneExists(
-            hasText(context.getString(R.string.empty_no_podcasts)),
-            timeoutMillis = 5_000,
-        )
+        robot.awaitExactText(context.getString(R.string.title_subscriptions), timeoutMillis = 5_000,)
+        robot.awaitExactText(context.getString(R.string.empty_no_podcasts), timeoutMillis = 5_000,)
     }
 
     @Test
@@ -251,13 +226,13 @@ class ShowOptionsFlowTest {
         openShowOptions()
 
         press(KeyEvent.KEYCODE_8)
-        val viewIntent = composeRule.activity.nextStartedIntent()
+        val viewIntent = robot.nextStartedIntent()
         assertNotNull("8 Open website must start a VIEW intent", viewIntent)
         assertEquals(Intent.ACTION_VIEW, viewIntent!!.action)
         assertEquals(SITE_URL, viewIntent.data.toString())
 
         press(KeyEvent.KEYCODE_9)
-        val chooserIntent = composeRule.activity.nextStartedIntent()
+        val chooserIntent = robot.nextStartedIntent()
         assertNotNull("9 Share feed URL must start a chooser intent", chooserIntent)
         assertEquals(Intent.ACTION_CHOOSER, chooserIntent!!.action)
         @Suppress("DEPRECATION")
@@ -268,12 +243,9 @@ class ShowOptionsFlowTest {
 
         // Back unwinds ShowMore -> Show -> Subscriptions.
         pressBack()
-        composeRule.waitUntilExactlyOneExists(hasText("Filter: All"), timeoutMillis = 5_000)
+        robot.awaitExactText("Filter: All", timeoutMillis = 5_000)
         pressBack()
-        composeRule.waitUntilExactlyOneExists(
-            hasText(context.getString(R.string.title_subscriptions)),
-            timeoutMillis = 5_000,
-        )
+        robot.awaitExactText(context.getString(R.string.title_subscriptions), timeoutMillis = 5_000,)
     }
 
     private companion object {

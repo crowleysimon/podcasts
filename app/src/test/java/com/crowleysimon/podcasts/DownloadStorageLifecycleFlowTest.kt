@@ -2,18 +2,7 @@ package com.crowleysimon.podcasts
 
 import android.content.Context
 import android.view.KeyEvent
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasAnyAncestor
-import androidx.compose.ui.test.hasClickAction
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.isDialog
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.pressKey
+import com.crowleysimon.podcasts.testing.robots.RobotKey
 import androidx.test.core.app.ApplicationProvider
 import com.crowleysimon.podcasts.data.DownloadRepository
 import com.crowleysimon.podcasts.data.DownloadState
@@ -40,6 +29,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.crowleysimon.podcasts.testing.robots.DownloadStorageLifecycleFlowRobot
 
 /**
  * Downloads are the one feature whose state is not in the database: an audio file on disk
@@ -65,7 +55,7 @@ class DownloadStorageLifecycleFlowTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val robot = DownloadStorageLifecycleFlowRobot()
 
     @Inject
     lateinit var podcasts: PodcastRepository
@@ -116,26 +106,23 @@ class DownloadStorageLifecycleFlowTest {
         openDownloads()
 
         press(KeyEvent.KEYCODE_STAR)
-        composeRule.waitUntilExactlyOneExists(hasText("Downloads options"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("2 Delete all downloads", substring = true).assertIsDisplayed()
-        composeRule.onNodeWithText("2 Delete all downloads", substring = true).performClick()
+        robot.awaitExactText("Downloads options", timeoutMillis = 5_000)
+        robot.assertTextDisplayed("2 Delete all downloads", substring = true)
+        robot.clickText("2 Delete all downloads", substring = true)
 
         // The dialog has to say what is being lost, because the files are the only copy of
         // these episodes — the feed will not serve them again.
-        composeRule.waitUntilExactlyOneExists(
-            hasText("Delete every downloaded audio file? They can be downloaded again."),
-            timeoutMillis = 5_000,
-        )
+        robot.awaitExactText("Delete every downloaded audio file? They can be downloaded again.", timeoutMillis = 5_000,)
         runBlocking {
             assertEquals(2, downloads.downloadedEpisodes().size)
         }
         // Both the dialog title and its button say "Delete all"; only the one inside the
         // dialog is the action.
-        composeRule.onNode(hasText("Delete all") and hasAnyAncestor(isDialog())).performClick()
+        robot.clickDialogText("Delete all")
 
-        composeRule.waitUntil(timeoutMillis = 5_000) {
+        robot.waitUntil(timeoutMillis = 5_000) {
             // Room read of the downloaded set after the dialog's "Delete all"; the click does not pump.
-            composeRule.waitForIdle()
+            robot.waitForIdle()
             runBlocking { downloads.downloadedEpisodes().isEmpty() }
         }
 
@@ -154,13 +141,10 @@ class DownloadStorageLifecycleFlowTest {
 
         // Confirming "Delete all" returns straight to Downloads where the feedback and
         // updated storage summary are shown.
-        composeRule.waitUntilExactlyOneExists(hasText("All downloads deleted"), timeoutMillis = 5_000)
+        robot.awaitExactText("All downloads deleted", timeoutMillis = 5_000)
         // The summary is derived from the same Room query, so it can only read zero if the
         // rows really are gone.
-        composeRule.waitUntilExactlyOneExists(
-            hasText("Storage: 0 B of 2.0 GB"),
-            timeoutMillis = 5_000,
-        )
+        robot.awaitExactText("Storage: 0 B of 2.0 GB", timeoutMillis = 5_000,)
     }
 
     // ------------------------------------------------------------------- cap
@@ -244,19 +228,16 @@ class DownloadStorageLifecycleFlowTest {
         openSubscriptions()
         openShowOptions()
 
-        composeRule.onNodeWithText("7 Unsubscribe", substring = true).assertIsDisplayed()
-        composeRule.onNodeWithText("7 Unsubscribe", substring = true).performClick()
+        robot.assertTextDisplayed("7 Unsubscribe", substring = true)
+        robot.clickText("7 Unsubscribe", substring = true)
         // The dialog names the show, because "Unsubscribe" is also on the row the user just
         // pressed and there is more than one show in a real library.
-        composeRule.waitUntilExactlyOneExists(
-            hasText("Remove $SHOW_TITLE and its episodes?"),
-            timeoutMillis = 5_000,
-        )
-        composeRule.onNode(hasText("Unsubscribe") and hasAnyAncestor(isDialog()) and hasClickAction()).performClick()
+        robot.awaitExactText("Remove $SHOW_TITLE and its episodes?", timeoutMillis = 5_000,)
+        robot.clickActionableDialogText("Unsubscribe")
 
-        composeRule.waitUntil(timeoutMillis = 5_000) {
+        robot.waitUntil(timeoutMillis = 5_000) {
             // Room read of the active shows after the dialog's "Unsubscribe"; the click does not pump.
-            composeRule.waitForIdle()
+            robot.waitForIdle()
             runBlocking { podcasts.activePodcasts().isEmpty() }
         }
         // The audio is the part an unsubscribe is easy to get wrong: the row disappears
@@ -271,10 +252,7 @@ class DownloadStorageLifecycleFlowTest {
             runBlocking { downloads.getEpisode("e1")!!.downloadState },
         )
         // And the user lands back where they started, on a library that knows it is empty.
-        composeRule.waitUntilExactlyOneExists(
-            hasText("No podcasts yet — open More to search or add a feed URL"),
-            timeoutMillis = 5_000,
-        )
+        robot.awaitExactText("No podcasts yet — open More to search or add a feed URL", timeoutMillis = 5_000,)
     }
 
     // ---------------------------------------------------------------- helpers
@@ -331,34 +309,34 @@ class DownloadStorageLifecycleFlowTest {
     private fun openDownloads() {
         awaitHome()
         press(KeyEvent.KEYCODE_STAR)
-        composeRule.waitUntilExactlyOneExists(hasText("More"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("4 Downloads").performClick()
-        composeRule.waitUntilExactlyOneExists(hasText("Downloads"), timeoutMillis = 5_000)
+        robot.awaitExactText("More", timeoutMillis = 5_000)
+        robot.clickText("4 Downloads")
+        robot.awaitExactText("Downloads", timeoutMillis = 5_000)
     }
 
     private fun openSubscriptions() {
         awaitHome()
         press(KeyEvent.KEYCODE_STAR)
-        composeRule.waitUntilExactlyOneExists(hasText("3 Subscriptions"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("3 Subscriptions").performClick()
-        composeRule.waitUntilExactlyOneExists(hasText(SHOW_TITLE), timeoutMillis = 5_000)
+        robot.awaitExactText("3 Subscriptions", timeoutMillis = 5_000)
+        robot.clickText("3 Subscriptions")
+        robot.awaitExactText(SHOW_TITLE, timeoutMillis = 5_000)
     }
 
     private fun openShowOptions() {
         // The subscriptions list holds focus, so OK opens the show and the show screen
         // takes focus itself; Star is the show's own options key.
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("Episode one"), timeoutMillis = 5_000)
+        robot.pressDirectionCenter()
+        robot.awaitExactText("Episode one", timeoutMillis = 5_000)
         press(KeyEvent.KEYCODE_STAR)
-        composeRule.waitUntilExactlyOneExists(hasText("Show options"), timeoutMillis = 5_000)
+        robot.awaitExactText("Show options", timeoutMillis = 5_000)
     }
 
     private fun awaitHome() {
-        composeRule.waitUntilExactlyOneExists(hasText("Podcasts"), timeoutMillis = 10_000)
+        robot.awaitExactText("Podcasts", timeoutMillis = 10_000)
     }
 
     private fun press(keyCode: Int) {
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(keyCode) }
+        robot.runOnActivity { dispatchKey(keyCode) }
     }
 
     private companion object {

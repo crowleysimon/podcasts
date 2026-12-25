@@ -1,8 +1,5 @@
 package com.crowleysimon.podcasts
 
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithText
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.preferencesOf
@@ -24,6 +21,7 @@ import org.junit.rules.ExternalResource
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.crowleysimon.podcasts.testing.robots.HintBarColdStartRobot
 
 /**
  * A cold start reads the hint-bar preference asynchronously. If the activity
@@ -52,7 +50,7 @@ class HintBarColdStartTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 2)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val robot = HintBarColdStartRobot()
 
     @Before
     fun setUp() {
@@ -61,30 +59,30 @@ class HintBarColdStartTest {
 
     @Test
     fun offHintBarStaysHiddenBeforeAndAfterFirstEmission() {
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("Play/Pause").assertDoesNotExist()
+        robot.waitForIdle()
+        robot.assertTextAbsent("Play/Pause")
 
         dataStore.emit(HintBarStyle.OFF)
-        composeRule.waitForIdle()
+        robot.waitForIdle()
 
-        composeRule.waitUntilExactlyOneExists(hasText("Podcasts"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("Play/Pause").assertDoesNotExist()
+        robot.awaitExactText("Podcasts", timeoutMillis = 5_000)
+        robot.assertTextAbsent("Play/Pause")
 
         // Liveness: the hidden bar above must be the OFF value, not a bar that
         // never reacts to the store. The same settled screen shows it on DEFAULT.
         dataStore.emit(HintBarStyle.DEFAULT)
-        composeRule.waitUntilExactlyOneExists(hasText("Play/Pause"), timeoutMillis = 5_000)
+        robot.awaitExactText("Play/Pause", timeoutMillis = 5_000)
     }
 
     @Test
     fun defaultHintBarAppearsAfterFirstEmission() {
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("Play/Pause").assertDoesNotExist()
+        robot.waitForIdle()
+        robot.assertTextAbsent("Play/Pause")
 
         dataStore.emit(HintBarStyle.DEFAULT)
 
-        composeRule.waitUntilExactlyOneExists(hasText("Podcasts"), timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(hasText("Play/Pause"), timeoutMillis = 5_000)
+        robot.awaitExactText("Podcasts", timeoutMillis = 5_000)
+        robot.awaitExactText("Play/Pause", timeoutMillis = 5_000)
     }
 
     private class DelayedPreferencesDataStore : DataStore<Preferences> {

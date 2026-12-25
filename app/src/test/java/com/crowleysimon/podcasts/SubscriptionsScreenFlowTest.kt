@@ -1,17 +1,6 @@
 package com.crowleysimon.podcasts
 
 import android.view.KeyEvent
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.hasAnyAncestor
-import androidx.compose.ui.test.hasAnyDescendant
-import androidx.compose.ui.test.hasClickAction
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.isDialog
-import androidx.compose.ui.test.isSelected
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
 import com.crowleysimon.podcasts.data.PodcastRepository
 import com.crowleysimon.podcasts.data.PodcastsDatabase
 import com.crowleysimon.podcasts.testing.dispatchKey
@@ -26,6 +15,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.crowleysimon.podcasts.testing.robots.SubscriptionsScreenFlowRobot
 
 /**
  * The Subscriptions screen's own keypad path, through the real activity and
@@ -45,7 +35,7 @@ class SubscriptionsScreenFlowTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val robot = SubscriptionsScreenFlowRobot()
 
     @Inject
     lateinit var podcasts: PodcastRepository
@@ -78,17 +68,17 @@ class SubscriptionsScreenFlowTest {
     }
 
     private fun press(keyCode: Int) {
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(keyCode) }
-        composeRule.waitForIdle()
+        robot.runOnActivity { dispatchKey(keyCode) }
+        robot.waitForIdle()
     }
 
     private fun openSubscriptions() {
-        composeRule.waitUntilExactlyOneExists(hasText("Podcasts"), timeoutMillis = 10_000)
+        robot.awaitExactText("Podcasts", timeoutMillis = 10_000)
         press(KeyEvent.KEYCODE_STAR)
-        composeRule.waitUntilExactlyOneExists(hasText("3 Subscriptions"), timeoutMillis = 5_000)
+        robot.awaitExactText("3 Subscriptions", timeoutMillis = 5_000)
         press(KeyEvent.KEYCODE_3)
-        composeRule.waitUntilExactlyOneExists(hasText(FIRST_SHOW), timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(hasText(SECOND_SHOW), timeoutMillis = 5_000)
+        robot.awaitExactText(FIRST_SHOW, timeoutMillis = 5_000)
+        robot.awaitExactText(SECOND_SHOW, timeoutMillis = 5_000)
     }
 
     /**
@@ -98,16 +88,10 @@ class SubscriptionsScreenFlowTest {
      * only observable that says where the cursor is.
      */
     private fun assertRowSelected(text: String) {
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodes(
-                isSelected() and hasAnyDescendant(hasText(text)),
-                useUnmergedTree = true,
-            ).fetchSemanticsNodes().isNotEmpty()
+        robot.waitUntil(timeoutMillis = 5_000) {
+            (robot.selectedRowCount(text) > 0)
         }
-        composeRule.onNode(
-            isSelected() and hasAnyDescendant(hasText(text)),
-            useUnmergedTree = true,
-        ).assertIsSelected()
+        robot.assertSelectedRow(text)
     }
 
     @Test
@@ -116,47 +100,42 @@ class SubscriptionsScreenFlowTest {
 
         assertRowSelected(FIRST_SHOW)
         press(KeyEvent.KEYCODE_DPAD_DOWN)
-        composeRule.waitForIdle()
+        robot.waitForIdle()
         assertRowSelected(SECOND_SHOW)
 
         // `*` is the screen's own key override: Show options opens for the
         // highlighted show, not for the first one.
         press(KeyEvent.KEYCODE_STAR)
-        composeRule.waitUntilExactlyOneExists(hasText("Show options"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText(SECOND_SHOW, substring = true).assertIsDisplayed()
+        robot.awaitExactText("Show options", timeoutMillis = 5_000)
+        robot.assertTextDisplayed(SECOND_SHOW, substring = true)
         press(KeyEvent.KEYCODE_BACK)
-        composeRule.waitUntilExactlyOneExists(hasText(SECOND_SHOW), timeoutMillis = 5_000)
+        robot.awaitExactText(SECOND_SHOW, timeoutMillis = 5_000)
 
         // Unsubscribe the highlighted show via its own Show screen, which lands
         // back on Subscriptions with one row left.
         press(KeyEvent.KEYCODE_DPAD_CENTER)
-        composeRule.waitUntilExactlyOneExists(hasText("Filter: All"), timeoutMillis = 5_000)
+        robot.awaitExactText("Filter: All", timeoutMillis = 5_000)
         press(KeyEvent.KEYCODE_STAR)
-        composeRule.waitUntilExactlyOneExists(hasText("Show options"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText(SECOND_SHOW, substring = true).assertIsDisplayed()
-        composeRule.onNodeWithText("7 Unsubscribe", substring = true).performClick()
-        composeRule.waitUntilExactlyOneExists(
-            hasText("Remove $SECOND_SHOW and its episodes?"),
-            timeoutMillis = 5_000,
-        )
-        composeRule.onNode(
-            hasText("Unsubscribe") and hasAnyAncestor(isDialog()) and hasClickAction(),
-        ).performClick()
-        composeRule.waitUntilDoesNotExist(hasText(SECOND_SHOW), timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(hasText(FIRST_SHOW), timeoutMillis = 5_000)
+        robot.awaitExactText("Show options", timeoutMillis = 5_000)
+        robot.assertTextDisplayed(SECOND_SHOW, substring = true)
+        robot.clickText("7 Unsubscribe", substring = true)
+        robot.awaitExactText("Remove $SECOND_SHOW and its episodes?", timeoutMillis = 5_000,)
+        robot.clickActionableDialogText("Unsubscribe")
+        robot.awaitAbsentText(SECOND_SHOW, timeoutMillis = 5_000)
+        robot.awaitExactText(FIRST_SHOW, timeoutMillis = 5_000)
 
         // The list shrank under the cursor: a real row must hold the highlight
         // and the keys must keep working on it.
         assertRowSelected(FIRST_SHOW)
         press(KeyEvent.KEYCODE_STAR)
-        composeRule.waitUntilExactlyOneExists(hasText("Show options"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText(FIRST_SHOW, substring = true).assertIsDisplayed()
+        robot.awaitExactText("Show options", timeoutMillis = 5_000)
+        robot.assertTextDisplayed(FIRST_SHOW, substring = true)
         press(KeyEvent.KEYCODE_BACK)
-        composeRule.waitUntilExactlyOneExists(hasText(FIRST_SHOW), timeoutMillis = 5_000)
+        robot.awaitExactText(FIRST_SHOW, timeoutMillis = 5_000)
 
         press(KeyEvent.KEYCODE_DPAD_CENTER)
-        composeRule.waitUntilExactlyOneExists(hasText("Filter: All"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText(FIRST_SHOW, substring = true).assertIsDisplayed()
+        robot.awaitExactText("Filter: All", timeoutMillis = 5_000)
+        robot.assertTextDisplayed(FIRST_SHOW, substring = true)
     }
 
     private companion object {

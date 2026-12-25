@@ -1,11 +1,6 @@
 package com.crowleysimon.podcasts
 
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.getUnclippedBoundsInRoot
-import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onNodeWithContentDescription
-import androidx.compose.ui.test.onNodeWithText
 import com.crowleysimon.podcasts.data.EpisodeEntity
 import com.crowleysimon.podcasts.data.EpisodeListItem
 import com.crowleysimon.podcasts.ui.components.EpisodeRow
@@ -14,11 +9,12 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import com.crowleysimon.podcasts.testing.robots.EpisodeRowRobot
 
 @RunWith(RobolectricTestRunner::class)
 class EpisodeRowTest {
     @get:Rule
-    val composeRule = createComposeRule()
+    val robot = EpisodeRowRobot()
 
     private fun episode(
         audioUrl: String,
@@ -66,7 +62,7 @@ class EpisodeRowTest {
         isCurrent: Boolean = false,
         isPlaying: Boolean = false,
     ) {
-        composeRule.setContent {
+        robot.setContent {
             MaterialTheme {
                 EpisodeRow(
                     item = EpisodeListItem(
@@ -89,30 +85,24 @@ class EpisodeRowTest {
     fun insecureAudioShowsTheInsecureUrlMarker() {
         setRow("http://example.com/e1.mp3")
 
-        composeRule.onNodeWithText("Insecure URL").assertIsDisplayed()
+        robot.assertTextDisplayed("Insecure URL")
     }
 
     @Test
     fun secureAudioHasNoInsecureUrlMarker() {
         setRow("https://example.com/e1.mp3")
 
-        composeRule.onNodeWithText("Insecure URL").assertDoesNotExist()
+        robot.assertTextAbsent("Insecure URL")
     }
 
     @Test
     fun inProgressEpisodeShowsTheRemainingTimeAndDuration() {
         setRow("https://example.com/e1.mp3", positionMs = 300_000)
 
-        composeRule.onNodeWithText("5m left", substring = true).assertIsDisplayed()
-        composeRule.onNodeWithText("10:00", substring = true).assertIsDisplayed()
-        val remainingLeft = composeRule
-            .onNodeWithText("5m left", substring = true, useUnmergedTree = true)
-            .getUnclippedBoundsInRoot()
-            .left
-        val durationLeft = composeRule
-            .onNodeWithText("10:00", substring = true, useUnmergedTree = true)
-            .getUnclippedBoundsInRoot()
-            .left
+        robot.assertTextDisplayed("5m left", substring = true)
+        robot.assertTextDisplayed("10:00", substring = true)
+        val remainingLeft = robot.textBounds("5m left", substring = true, useUnmergedTree = true).left
+        val durationLeft = robot.textBounds("10:00", substring = true, useUnmergedTree = true).left
         assertTrue("remaining should render before the duration", remainingLeft < durationLeft)
     }
 
@@ -120,105 +110,105 @@ class EpisodeRowTest {
     fun anEpisodeWithUnknownDurationShowsNoRemainingTime() {
         setRow("https://example.com/e1.mp3", positionMs = 300_000, durationSeconds = null)
 
-        composeRule.onNodeWithText("left", substring = true).assertDoesNotExist()
+        robot.assertTextAbsent("left", substring = true)
     }
 
     @Test
     fun anEpisodeWithZeroDurationShowsNoRemainingTime() {
         setRow("https://example.com/e1.mp3", positionMs = 300_000, durationSeconds = 0)
 
-        composeRule.onNodeWithText("left", substring = true).assertDoesNotExist()
+        robot.assertTextAbsent("left", substring = true)
     }
 
     @Test
     fun anUnstartedEpisodeShowsNoRemainingTime() {
         setRow("https://example.com/e1.mp3")
 
-        composeRule.onNodeWithText("left", substring = true).assertDoesNotExist()
+        robot.assertTextAbsent("left", substring = true)
     }
 
     @Test
     fun aPlayedEpisodeShowsNoRemainingTime() {
         setRow("https://example.com/e1.mp3", positionMs = 300_000, played = true)
 
-        composeRule.onNodeWithText("left", substring = true).assertDoesNotExist()
+        robot.assertTextAbsent("left", substring = true)
     }
 
     @Test
     fun aDownloadedEpisodeShowsTheDownloadedBadge() {
         setRow("https://example.com/e1.mp3", downloadState = "DOWNLOADED")
 
-        composeRule.onNodeWithContentDescription("Downloaded").assertIsDisplayed()
+        robot.assertDescriptionDisplayed("Downloaded")
     }
 
     @Test
     fun aDownloadingEpisodeShowsTheDownloadingBadge() {
         setRow("https://example.com/e1.mp3", downloadState = "DOWNLOADING")
 
-        composeRule.onNodeWithContentDescription("Downloading").assertIsDisplayed()
+        robot.assertDescriptionDisplayed("Downloading")
     }
 
     @Test
     fun aDownloadQueuedEpisodeShowsTheDownloadQueuedBadge() {
         setRow("https://example.com/e1.mp3", downloadState = "QUEUED")
 
-        composeRule.onNodeWithContentDescription("Download queued").assertIsDisplayed()
+        robot.assertDescriptionDisplayed("Download queued")
     }
 
     @Test
     fun aFailedDownloadShowsTheDownloadFailedBadge() {
         setRow("https://example.com/e1.mp3", downloadState = "FAILED")
 
-        composeRule.onNodeWithContentDescription("Download failed").assertIsDisplayed()
+        robot.assertDescriptionDisplayed("Download failed")
     }
 
     @Test
     fun aPlayedEpisodeShowsThePlayedBadge() {
         setRow("https://example.com/e1.mp3", played = true)
 
-        composeRule.onNodeWithContentDescription("Played").assertIsDisplayed()
+        robot.assertDescriptionDisplayed("Played")
     }
 
     @Test
     fun aQueuedEpisodeShowsTheQueuedBadge() {
         setRow("https://example.com/e1.mp3", queued = true)
 
-        composeRule.onNodeWithContentDescription("Queued").assertIsDisplayed()
+        robot.assertDescriptionDisplayed("Queued")
     }
 
     @Test
     fun aPlayingEpisodeShowsThePlayingBadge() {
         setRow("https://example.com/e1.mp3", isCurrent = true, isPlaying = true)
 
-        composeRule.onNodeWithContentDescription("Playing").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("Paused").assertDoesNotExist()
+        robot.assertDescriptionDisplayed("Playing")
+        robot.assertDescriptionAbsent("Paused")
     }
 
     @Test
     fun aPausedCurrentEpisodeShowsThePausedBadge() {
         setRow("https://example.com/e1.mp3", isCurrent = true, isPlaying = false)
 
-        composeRule.onNodeWithContentDescription("Paused").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("Playing").assertDoesNotExist()
+        robot.assertDescriptionDisplayed("Paused")
+        robot.assertDescriptionAbsent("Playing")
     }
 
     @Test
     fun aNonCurrentEpisodeShowsNoPlayingBadge() {
         setRow("https://example.com/e1.mp3")
 
-        composeRule.onNodeWithContentDescription("Playing").assertDoesNotExist()
-        composeRule.onNodeWithContentDescription("Paused").assertDoesNotExist()
+        robot.assertDescriptionAbsent("Playing")
+        robot.assertDescriptionAbsent("Paused")
     }
 
     @Test
     fun anEpisodeInNoStateShowsNoBadges() {
         setRow("https://example.com/e1.mp3")
 
-        composeRule.onNodeWithContentDescription("Downloaded").assertDoesNotExist()
-        composeRule.onNodeWithContentDescription("Downloading").assertDoesNotExist()
-        composeRule.onNodeWithContentDescription("Download queued").assertDoesNotExist()
-        composeRule.onNodeWithContentDescription("Download failed").assertDoesNotExist()
-        composeRule.onNodeWithContentDescription("Played").assertDoesNotExist()
-        composeRule.onNodeWithContentDescription("Queued").assertDoesNotExist()
+        robot.assertDescriptionAbsent("Downloaded")
+        robot.assertDescriptionAbsent("Downloading")
+        robot.assertDescriptionAbsent("Download queued")
+        robot.assertDescriptionAbsent("Download failed")
+        robot.assertDescriptionAbsent("Played")
+        robot.assertDescriptionAbsent("Queued")
     }
 }

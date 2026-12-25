@@ -2,19 +2,7 @@ package com.crowleysimon.podcasts
 
 import android.content.Context
 import android.view.KeyEvent
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.hasAnyDescendant
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.isSelected
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.pressKey
+import com.crowleysimon.podcasts.testing.robots.RobotKey
 import androidx.test.core.app.ApplicationProvider
 import com.crowleysimon.podcasts.data.DownloadState
 import com.crowleysimon.podcasts.data.EpisodeEntity
@@ -51,6 +39,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.crowleysimon.podcasts.testing.robots.NowPlayingActionsFlowRobot
 
 /**
  * The Now Playing action surface and the playing-episode renumbering, driven
@@ -75,7 +64,7 @@ class NowPlayingActionsFlowTest {
     val codecs = testMp3CodecConfig()
 
     @get:Rule(order = 3)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val robot = NowPlayingActionsFlowRobot()
 
     @Inject
     lateinit var podcasts: PodcastRepository
@@ -189,7 +178,7 @@ class NowPlayingActionsFlowTest {
     )
 
     private fun press(keyCode: Int) {
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(keyCode) }
+        robot.runOnActivity { dispatchKey(keyCode) }
     }
 
     /**
@@ -197,15 +186,15 @@ class NowPlayingActionsFlowTest {
      * API on the focused node, the way the existing Now Playing tests drive its
      * list; the activity-dispatch path is kept for the global system keys.
      */
-    private fun navigate(key: Key) {
-        composeRule.onRoot().performKeyInput { pressKey(key) }
+    private fun navigate(key: RobotKey) {
+        robot.pressKey(key)
     }
 
-    private fun navDown() = navigate(Key.DirectionDown)
+    private fun navDown() = navigate(RobotKey.DirectionDown)
 
-    private fun navUp() = navigate(Key.DirectionUp)
+    private fun navUp() = navigate(RobotKey.DirectionUp)
 
-    private fun navCenter() = navigate(Key.DirectionCenter)
+    private fun navCenter() = navigate(RobotKey.DirectionCenter)
 
     private fun startPlaying() {
         playbackScope.launch { coordinator.playEpisode(PLAY_ID) }
@@ -237,7 +226,7 @@ class NowPlayingActionsFlowTest {
     }
 
     private fun anyNodeWith(text: String, substring: Boolean = false): Boolean = runCatching {
-        composeRule.onAllNodes(hasText(text, substring = substring)).fetchSemanticsNodes().isNotEmpty()
+        (robot.textCount(text, substring = substring) > 0)
     }.getOrDefault(false)
 
     /**
@@ -247,16 +236,10 @@ class NowPlayingActionsFlowTest {
      * observable that says where the focus highlight is.
      */
     private fun assertRowSelected(text: String) {
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodes(
-                isSelected() and hasAnyDescendant(hasText(text)),
-                useUnmergedTree = true,
-            ).fetchSemanticsNodes().isNotEmpty()
+        robot.waitUntil(timeoutMillis = 5_000) {
+            (robot.selectedRowCount(text) > 0)
         }
-        composeRule.onNode(
-            isSelected() and hasAnyDescendant(hasText(text)),
-            useUnmergedTree = true,
-        ).assertIsSelected()
+        robot.assertSelectedRow(text)
     }
 
     private fun positionMs(): Long =
@@ -377,7 +360,7 @@ class NowPlayingActionsFlowTest {
         pause()
         openPlayer()
         repeat(5) { navDown() }
-        composeRule.onNodeWithText("Download: delete").assertIsDisplayed()
+        robot.assertTextDisplayed("Download: delete")
 
         // Downloaded -> OK confirms, then Delete resets the download.
         navCenter()
@@ -386,7 +369,7 @@ class NowPlayingActionsFlowTest {
                 anyNodeWith("Delete the downloaded audio file? It can be downloaded again.")
             },
         ) { "OK on Delete download did not open the confirmation" }
-        composeRule.onNodeWithTag("confirm-action").performClick()
+        robot.clickTag("confirm-action")
         check(
             playbackRule.pumpUntil(timeoutMs = 10_000) {
                 storedState()?.downloadState == DownloadState.NONE.name
@@ -430,7 +413,7 @@ class NowPlayingActionsFlowTest {
         press(KeyEvent.KEYCODE_STAR)
         playbackRule.settle(300)
 
-        composeRule.onNodeWithText("Nothing is playing").assertIsDisplayed()
+        robot.assertTextDisplayed("Nothing is playing")
         assertTrue(
             "the episode options screen must not open with no episode",
             !anyNodeWith("Episode options"),
@@ -504,16 +487,16 @@ class NowPlayingActionsFlowTest {
         check(playbackRule.pumpUntil(timeoutMs = 5_000) { anyNodeWith("Sleep timer") }) {
             "OK on Sleep did not open the picker"
         }
-        composeRule.waitForIdle()
+        robot.waitForIdle()
 
         // The list is [5, 10, 15, 30, 45, 60, End of episode, Off] with Off
         // selected: the first Down wraps to 5 min, the second reaches 10 min.
-        composeRule.onNodeWithTag("hint-bar").assertDoesNotExist()
+        robot.assertTagAbsent("hint-bar")
         press(KeyEvent.KEYCODE_DPAD_DOWN)
-        composeRule.waitForIdle()
+        robot.waitForIdle()
         assertRowSelected("5 min")
         press(KeyEvent.KEYCODE_DPAD_DOWN)
-        composeRule.waitForIdle()
+        robot.waitForIdle()
         assertRowSelected("10 min")
 
         press(KeyEvent.KEYCODE_DPAD_CENTER)
@@ -562,7 +545,7 @@ class NowPlayingActionsFlowTest {
         check(playbackRule.pumpUntil(timeoutMs = 10_000) { anyNodeWith(PLAY_TITLE) }) {
             "the seeded episode never appeared on Home"
         }
-        composeRule.onNodeWithText(PLAY_TITLE).performClick()
+        robot.clickText(PLAY_TITLE)
         check(playbackRule.pumpUntil(timeoutMs = 10_000) { anyNodeWith("1 Play/Resume") }) {
             "the stopped episode screen never opened"
         }
@@ -582,20 +565,17 @@ class NowPlayingActionsFlowTest {
         check(playbackRule.pumpUntil(timeoutMs = 10_000) { anyNodeWith("4 Downloads") }) {
             "More did not open"
         }
-        composeRule.onNodeWithText("4 Downloads").performClick()
-        composeRule.waitUntilExactlyOneExists(hasText("Downloads"), timeoutMillis = 10_000)
-        composeRule.waitUntilExactlyOneExists(hasText(PLAY_TITLE), timeoutMillis = 10_000)
-        composeRule.onNodeWithText(PLAY_TITLE).performClick()
+        robot.clickText("4 Downloads")
+        robot.awaitExactText("Downloads", timeoutMillis = 10_000)
+        robot.awaitExactText(PLAY_TITLE, timeoutMillis = 10_000)
+        robot.clickText(PLAY_TITLE)
 
         check(playbackRule.pumpUntil(timeoutMs = 10_000) { anyNodeWith("1 Pause") }) {
             "the playing episode screen never showed Pause"
         }
         assertRowSelected("1 Pause")
-        composeRule.onNodeWithText("1 Pause").assertIsDisplayed()
-        composeRule.onNode(
-            isSelected() and hasAnyDescendant(hasText("2 Delete download")),
-            useUnmergedTree = true,
-        ).assertDoesNotExist()
+        robot.assertTextDisplayed("1 Pause")
+        robot.assertSelectedRowAbsent("2 Delete download")
     }
 
     @Test
@@ -609,11 +589,11 @@ class NowPlayingActionsFlowTest {
             "the playing episode screen never showed Pause"
         }
 
-        composeRule.onNodeWithText("2 Delete download").assertIsDisplayed()
-        composeRule.onNodeWithText("3 Mark played").assertIsDisplayed()
-        composeRule.onNodeWithText("4 Share episode").assertIsDisplayed()
-        composeRule.onNodeWithText("2 Add to queue").assertDoesNotExist()
-        composeRule.onNodeWithText("6 Move to top of queue").assertDoesNotExist()
+        robot.assertTextDisplayed("2 Delete download")
+        robot.assertTextDisplayed("3 Mark played")
+        robot.assertTextDisplayed("4 Share episode")
+        robot.assertTextAbsent("2 Add to queue")
+        robot.assertTextAbsent("6 Move to top of queue")
 
         press(KeyEvent.KEYCODE_CALL)
         check(playbackRule.pumpUntil(timeoutMs = 10_000) { anyNodeWith("1 Play/Resume") }) {
@@ -622,12 +602,12 @@ class NowPlayingActionsFlowTest {
         // Paused, the hidden rows are back and every later action renumbers. The
         // playing episode is the queue head (playNow put it there), so the row
         // reads Remove from queue rather than Add to queue.
-        composeRule.onNodeWithText("2 Remove from queue").assertIsDisplayed()
-        composeRule.onNodeWithText("3 Delete download").assertIsDisplayed()
-        composeRule.onNodeWithText("4 Mark played").assertIsDisplayed()
-        composeRule.onNodeWithText("5 Share episode").assertIsDisplayed()
-        composeRule.onNodeWithText("6 Move to top of queue").assertIsDisplayed()
-        composeRule.onNodeWithText("7 Open episode page").assertIsDisplayed()
+        robot.assertTextDisplayed("2 Remove from queue")
+        robot.assertTextDisplayed("3 Delete download")
+        robot.assertTextDisplayed("4 Mark played")
+        robot.assertTextDisplayed("5 Share episode")
+        robot.assertTextDisplayed("6 Move to top of queue")
+        robot.assertTextDisplayed("7 Open episode page")
     }
 
     private companion object {

@@ -4,13 +4,6 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.view.KeyEvent
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasSetTextAction
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.ListenableWorker
 import androidx.work.WorkerFactory
@@ -51,6 +44,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import com.crowleysimon.podcasts.testing.robots.SystemIntentsPermissionsFlowRobot
 
 /**
  * The system intents and runtime permissions the app raises: the episode and
@@ -66,7 +60,7 @@ class SystemIntentsPermissionsFlowTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val robot = SystemIntentsPermissionsFlowRobot()
 
     @Inject
     lateinit var podcasts: PodcastRepository
@@ -156,42 +150,42 @@ class SystemIntentsPermissionsFlowTest {
     }
 
     private fun press(keyCode: Int) {
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(keyCode) }
+        robot.runOnActivity { dispatchKey(keyCode) }
     }
 
     private fun openMoreRow(number: Int, label: String) {
-        composeRule.waitUntilExactlyOneExists(hasText("Podcasts"), timeoutMillis = 5_000)
+        robot.awaitExactText("Podcasts", timeoutMillis = 5_000)
         press(KeyEvent.KEYCODE_STAR)
-        composeRule.waitUntilExactlyOneExists(hasText("$number $label", substring = true), timeoutMillis = 5_000)
+        robot.awaitExactText("$number $label", substring = true, timeoutMillis = 5_000)
         press(KeyEvent.KEYCODE_0 + number)
-        composeRule.waitForIdle()
+        robot.waitForIdle()
     }
 
     private fun openPreview() {
         openMoreRow(9, "Search")
-        composeRule.waitUntilExactlyOneExists(hasSetTextAction(), timeoutMillis = 5_000)
-        composeRule.onNode(hasSetTextAction()).performTextInput("new")
+        robot.awaitExactTextInput(timeoutMillis = 5_000)
+        robot.typeIntoTextField("new")
         press(KeyEvent.KEYCODE_DPAD_CENTER)
-        composeRule.waitUntilExactlyOneExists(hasText("New Show"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("New Show").performClick()
-        composeRule.waitUntilExactlyOneExists(hasText("1 Subscribe"), timeoutMillis = 5_000)
+        robot.awaitExactText("New Show", timeoutMillis = 5_000)
+        robot.clickText("New Show")
+        robot.awaitExactText("1 Subscribe", timeoutMillis = 5_000)
     }
 
     private fun lastRequestedPermissions(): List<String> =
-        shadowOf(composeRule.activity).lastRequestedPermission?.requestedPermissions?.toList() ?: emptyList()
+        robot.shadowActivity().lastRequestedPermission?.requestedPermissions?.toList() ?: emptyList()
 
     // ------------------------------------------------- EP-6: the share chooser
 
     @Test
     fun shareEpisodeStartsASendChooserWithTheEpisodeLink() {
-        composeRule.waitUntilExactlyOneExists(hasText(EPISODE_TITLE), timeoutMillis = 5_000)
+        robot.awaitExactText(EPISODE_TITLE, timeoutMillis = 5_000)
         press(KeyEvent.KEYCODE_DPAD_CENTER)
-        composeRule.waitUntilExactlyOneExists(hasText("5 Share episode"), timeoutMillis = 5_000)
+        robot.awaitExactText("5 Share episode", timeoutMillis = 5_000)
 
-        composeRule.onNodeWithText("5 Share episode").performClick()
-        composeRule.waitForIdle()
+        robot.clickText("5 Share episode")
+        robot.waitForIdle()
 
-        val chooser = composeRule.activity.nextStartedIntent()
+        val chooser = robot.nextStartedIntent()
         assertEquals("the share must open the system chooser", Intent.ACTION_CHOOSER, chooser?.action)
         @Suppress("DEPRECATION")
         val send = chooser?.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
@@ -205,15 +199,15 @@ class SystemIntentsPermissionsFlowTest {
     fun previewWebsiteOpensTheBrowserAndShareStartsAChooser() {
         openPreview()
 
-        composeRule.onNodeWithText("2 Open website").performClick()
-        composeRule.waitForIdle()
-        val website = composeRule.activity.nextStartedIntent()
+        robot.clickText("2 Open website")
+        robot.waitForIdle()
+        val website = robot.nextStartedIntent()
         assertEquals(Intent.ACTION_VIEW, website?.action)
         assertEquals("https://new.example/feed", website?.data?.toString())
 
-        composeRule.onNodeWithText("3 Share feed URL").performClick()
-        composeRule.waitForIdle()
-        val chooser = composeRule.activity.nextStartedIntent()
+        robot.clickText("3 Share feed URL")
+        robot.waitForIdle()
+        val chooser = robot.nextStartedIntent()
         assertEquals(Intent.ACTION_CHOOSER, chooser?.action)
         @Suppress("DEPRECATION")
         val send = chooser?.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
@@ -227,12 +221,12 @@ class SystemIntentsPermissionsFlowTest {
     fun subscribingFromPreviewRequestsNotificationPermissionWhenDenied() {
         openPreview()
 
-        composeRule.onNodeWithText("1 Subscribe").performClick()
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.waitForIdle()
+        robot.clickText("1 Subscribe")
+        robot.waitUntil(timeoutMillis = 5_000) {
+            robot.waitForIdle()
             runBlocking { podcasts.getPodcastByUrl("https://new.example/feed") } != null
         }
-        composeRule.waitUntil(timeoutMillis = 5_000) {
+        robot.waitUntil(timeoutMillis = 5_000) {
             lastRequestedPermissions().contains(Manifest.permission.POST_NOTIFICATIONS)
         }
 
@@ -245,15 +239,15 @@ class SystemIntentsPermissionsFlowTest {
     @Test
     fun settingsNotificationsRowRequestsPermissionWhenDenied() {
         openMoreRow(8, "Settings")
-        composeRule.waitUntilExactlyOneExists(hasText("Theme: ", substring = true), timeoutMillis = 5_000)
+        robot.awaitExactText("Theme: ", substring = true, timeoutMillis = 5_000)
 
         // The flag defaults on, so the first OK turns it off, and the second
         // press finds the permission denied and launches the request.
-        composeRule.onNodeWithText("Notifications: On").performClick()
-        composeRule.waitUntilExactlyOneExists(hasText("Notifications: Off"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("Notifications: Off").performClick()
+        robot.clickText("Notifications: On")
+        robot.awaitExactText("Notifications: Off", timeoutMillis = 5_000)
+        robot.clickText("Notifications: Off")
 
-        composeRule.waitUntil(timeoutMillis = 5_000) {
+        robot.waitUntil(timeoutMillis = 5_000) {
             lastRequestedPermissions().contains(Manifest.permission.POST_NOTIFICATIONS)
         }
         assertTrue(

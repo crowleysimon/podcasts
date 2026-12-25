@@ -1,9 +1,6 @@
 package com.crowleysimon.podcasts.ui.components
 
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onNodeWithTag
 import androidx.test.core.app.ApplicationProvider
 import com.crowleysimon.podcasts.data.EpisodeEntity
 import com.crowleysimon.podcasts.data.EpisodeListItem
@@ -13,11 +10,12 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import com.crowleysimon.podcasts.testing.robots.EpisodeRowRobot
 
 @RunWith(RobolectricTestRunner::class)
 class EpisodeRowTest {
     @get:Rule
-    val composeRule = createComposeRule()
+    val robot = EpisodeRowRobot()
 
     @Before
     fun installImages() {
@@ -59,7 +57,7 @@ class EpisodeRowTest {
         podcastImageUrl: String?,
         showArtwork: Boolean = true,
     ) {
-        composeRule.setContent {
+        robot.setContent {
             MaterialTheme {
                 EpisodeRow(
                     item = EpisodeListItem(
@@ -81,24 +79,24 @@ class EpisodeRowTest {
     fun `artwork shows the episode image when enabled`() {
         setRow(episodeImageUrl = "https://example.com/e1.jpg", podcastImageUrl = null)
 
-        composeRule.onNodeWithTag("episode-artwork", useUnmergedTree = true).assertIsDisplayed()
-        composeRule.onNodeWithTag("artwork-placeholder", useUnmergedTree = true).assertDoesNotExist()
+        robot.assertTagDisplayed("episode-artwork", useUnmergedTree = true)
+        robot.assertTagAbsent("artwork-placeholder", useUnmergedTree = true)
     }
 
     @Test
     fun `artwork falls back to the podcast image`() {
         setRow(episodeImageUrl = null, podcastImageUrl = "https://example.com/p1.jpg")
 
-        composeRule.onNodeWithTag("episode-artwork", useUnmergedTree = true).assertIsDisplayed()
-        composeRule.onNodeWithTag("artwork-placeholder", useUnmergedTree = true).assertDoesNotExist()
+        robot.assertTagDisplayed("episode-artwork", useUnmergedTree = true)
+        robot.assertTagAbsent("artwork-placeholder", useUnmergedTree = true)
     }
 
     @Test
     fun `artwork shows the fallback when no image is available`() {
         setRow(episodeImageUrl = null, podcastImageUrl = null)
 
-        composeRule.onNodeWithTag("episode-artwork", useUnmergedTree = true).assertIsDisplayed()
-        composeRule.onNodeWithTag("artwork-placeholder", useUnmergedTree = true).assertIsDisplayed()
+        robot.assertTagDisplayed("episode-artwork", useUnmergedTree = true)
+        robot.assertTagDisplayed("artwork-placeholder", useUnmergedTree = true)
     }
 
     @Test
@@ -109,6 +107,6 @@ class EpisodeRowTest {
             showArtwork = false,
         )
 
-        composeRule.onNodeWithTag("episode-artwork", useUnmergedTree = true).assertDoesNotExist()
+        robot.assertTagAbsent("episode-artwork", useUnmergedTree = true)
     }
 }

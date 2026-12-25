@@ -1,15 +1,7 @@
 package com.crowleysimon.podcasts
 
 import android.view.KeyEvent
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.test.hasSetTextAction
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.performTextInput
-import androidx.compose.ui.test.pressKey
+import com.crowleysimon.podcasts.testing.robots.RobotKey
 import com.crowleysimon.podcasts.data.DownloadState
 import com.crowleysimon.podcasts.data.EpisodeEntity
 import com.crowleysimon.podcasts.data.PodcastRepository
@@ -33,6 +25,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.crowleysimon.podcasts.testing.robots.RetryPathsFlowRobot
 
 /**
  * The retry paths: Search's "Apple Podcasts unavailable — OK to retry" row
@@ -46,7 +39,7 @@ class RetryPathsFlowTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val robot = RetryPathsFlowRobot()
 
     @Inject
     lateinit var podcasts: PodcastRepository
@@ -117,23 +110,23 @@ class RetryPathsFlowTest {
     )
 
     private fun press(keyCode: Int) {
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(keyCode) }
-        composeRule.waitForIdle()
+        robot.runOnActivity { dispatchKey(keyCode) }
+        robot.waitForIdle()
     }
 
     private fun openMoreRow(number: Int, label: String) {
-        composeRule.waitUntilExactlyOneExists(hasText("Podcasts"), timeoutMillis = 5_000)
+        robot.awaitExactText("Podcasts", timeoutMillis = 5_000)
         press(KeyEvent.KEYCODE_STAR)
-        composeRule.waitUntilExactlyOneExists(hasText("$number $label", substring = true), timeoutMillis = 5_000)
+        robot.awaitExactText("$number $label", substring = true, timeoutMillis = 5_000)
         press(KeyEvent.KEYCODE_0 + number)
-        composeRule.waitForIdle()
+        robot.waitForIdle()
     }
 
     private fun runSearch(query: String) {
         openMoreRow(9, "Search")
-        composeRule.waitUntilExactlyOneExists(hasSetTextAction(), timeoutMillis = 5_000)
-        composeRule.onNode(hasSetTextAction()).performTextInput(query)
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        robot.awaitExactTextInput(timeoutMillis = 5_000)
+        robot.typeIntoTextField(query)
+        robot.pressDirectionCenter()
     }
 
     // -------------------------------------------------------------------- X-4
@@ -142,10 +135,7 @@ class RetryPathsFlowTest {
     fun searchFailureShowsTheRetryRowAndRetryRerunsTheQuery() {
         fakeSearch.error = IOException("catalogue down")
         runSearch("any")
-        composeRule.waitUntilExactlyOneExists(
-            hasText("Apple Podcasts unavailable — OK to retry"),
-            timeoutMillis = 10_000,
-        )
+        robot.awaitExactText("Apple Podcasts unavailable — OK to retry", timeoutMillis = 10_000,)
         assertEquals(1, fakeSearch.calls)
 
         // Recover and use the Retry row itself.
@@ -162,10 +152,10 @@ class RetryPathsFlowTest {
                 country = null,
             ),
         )
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        robot.pressDirectionDown()
+        robot.pressDirectionCenter()
 
-        composeRule.waitUntilExactlyOneExists(hasText("Recovered Show"), timeoutMillis = 10_000)
+        robot.awaitExactText("Recovered Show", timeoutMillis = 10_000)
         assertEquals("the Retry row must rerun the query", 2, fakeSearch.calls)
     }
 
@@ -174,14 +164,14 @@ class RetryPathsFlowTest {
     @Test
     fun failedRowRetryEnqueuesThatEpisode() {
         openMoreRow(4, "Downloads")
-        composeRule.waitUntilExactlyOneExists(hasText("Failed episode failed-one"), timeoutMillis = 5_000)
+        robot.awaitExactText("Failed episode failed-one", timeoutMillis = 5_000)
 
         // Selection starts on Retry all; one Down reaches the first failed row.
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        robot.pressDirectionDown()
+        robot.pressDirectionCenter()
 
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.waitForIdle()
+        robot.waitUntil(timeoutMillis = 5_000) {
+            robot.waitForIdle()
             fakeScheduler.enqueued.contains("failed-one")
         }
         assertEquals(
@@ -193,23 +183,23 @@ class RetryPathsFlowTest {
     @Test
     fun retryAllEnqueuesEveryFailedEpisodeAndShowsTheStatusLine() {
         openMoreRow(4, "Downloads")
-        composeRule.waitUntilExactlyOneExists(hasText("Failed episode failed-one"), timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(hasText("Retry all"), timeoutMillis = 5_000)
+        robot.awaitExactText("Failed episode failed-one", timeoutMillis = 5_000)
+        robot.awaitExactText("Retry all", timeoutMillis = 5_000)
 
         // Selection starts on Retry all (first selectable row).
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        robot.pressDirectionCenter()
 
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.waitForIdle()
+        robot.waitUntil(timeoutMillis = 5_000) {
+            robot.waitForIdle()
             fakeScheduler.enqueued.containsAll(listOf("failed-one", "failed-two"))
         }
-        composeRule.waitUntilExactlyOneExists(hasText("Retrying 2 downloads"), timeoutMillis = 5_000)
+        robot.awaitExactText("Retrying 2 downloads", timeoutMillis = 5_000)
         assertBothQueued()
     }
 
     private fun assertBothQueued() {
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.waitForIdle()
+        robot.waitUntil(timeoutMillis = 5_000) {
+            robot.waitForIdle()
             runBlocking {
                 database.podcastDao().getEpisode("failed-one")?.downloadState == DownloadState.QUEUED.name &&
                     database.podcastDao().getEpisode("failed-two")?.downloadState == DownloadState.QUEUED.name

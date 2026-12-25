@@ -1,22 +1,8 @@
 package com.crowleysimon.podcasts.ui.screens.addurl
 
-import android.content.Context
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.getBoundsInRoot
-import androidx.compose.ui.test.hasAnyAncestor
-import androidx.compose.ui.test.hasSetTextAction
-import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.performTextInput
-import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.dp
+import android.content.Context
+import com.crowleysimon.podcasts.testing.robots.RobotKey
 import androidx.lifecycle.viewModelScope
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -46,6 +32,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import com.crowleysimon.podcasts.testing.robots.AddUrlScreenRobot
 
 /**
  * AddUrlScreen had no render test. It is the only way into a podcast that is not
@@ -56,7 +43,7 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class AddUrlScreenTest {
     @get:Rule
-    val composeRule = createComposeRule()
+    val robot = AddUrlScreenRobot()
 
     private lateinit var context: Context
     private lateinit var database: PodcastsDatabase
@@ -110,7 +97,7 @@ class AddUrlScreenTest {
     private fun showScreen() {
         val viewModel = AddUrlViewModel(FeedDiscovery(OkFetcher(), FixedParser()), podcasts)
             .also { viewModels += it }
-        composeRule.setContent {
+        robot.setContent {
             AddUrlScreen(
                 controller = controller,
                 onPreview = { previews += it },
@@ -119,44 +106,42 @@ class AddUrlScreenTest {
                 viewModel = viewModel,
             )
         }
-        composeRule.onNodeWithText(str(R.string.title_add_by_url)).assertIsDisplayed()
+        robot.assertTextDisplayed(str(R.string.title_add_by_url))
     }
 
     private fun str(id: Int, vararg args: Any): String =
         if (args.isEmpty()) context.getString(id) else context.getString(id, *args)
 
     private fun typeUrl(value: String) {
-        composeRule.onNode(hasSetTextAction()).performTextInput(value)
+        robot.typeIntoTextField(value)
     }
 
     /** The keypad path: Down hands focus to the action row, then OK runs it. */
     private fun pressDownThenOk() {
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        robot.pressDirectionDown()
+        robot.pressDirectionCenter()
     }
 
     @Test
     fun `the header, the URL prompt and the Down hint are on screen while the field holds focus`() {
         showScreen()
 
-        composeRule.onNodeWithText(str(R.string.title_add_by_url)).assertIsDisplayed()
-        composeRule.onNodeWithText(str(R.string.addurl_field_prefix)).assertIsDisplayed()
+        robot.assertTextDisplayed(str(R.string.title_add_by_url))
+        robot.assertTextDisplayed(str(R.string.addurl_field_prefix))
         // The field owns focus, so the bar promises Down: the IME swallows OK
         // and Back only backspaces. Down lands on the single action row, which
         // names the action until there is something to open.
-        composeRule.onNodeWithText("Down").assertIsDisplayed()
-        composeRule.onNode(
-            hasText(str(R.string.addurl_fetch)) and hasAnyAncestor(hasTestTag("addurl-action")),
-        ).assertIsDisplayed()
-        composeRule.onNodeWithText(str(R.string.hint_close)).assertDoesNotExist()
+        robot.assertTextDisplayed("Down")
+        robot.assertTextInsideTagDisplayed(str(R.string.addurl_fetch), "addurl-action")
+        robot.assertTextAbsent(str(R.string.hint_close))
     }
 
     @Test
     fun `the hint bar pins to the bottom of the screen`() {
         showScreen()
 
-        val gap = composeRule.onRoot().getBoundsInRoot().bottom -
-            composeRule.onNodeWithTag("hint-bar").getBoundsInRoot().bottom
+        val gap = robot.clippedRootBounds().bottom -
+            robot.clippedTagBounds("hint-bar").bottom
         assertTrue("the hint bar must pin to the root bottom (gap=$gap)", gap < 8.dp)
     }
 
@@ -166,9 +151,9 @@ class AddUrlScreenTest {
 
         // Once focus leaves the IME field for the action row, OK and Back are
         // self-evident, so the hint bar hides its dock.
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onNodeWithTag("hint-bar").assertDoesNotExist()
-        composeRule.onNodeWithText(str(R.string.hint_close)).assertDoesNotExist()
+        robot.pressDirectionDown()
+        robot.assertTagAbsent("hint-bar")
+        robot.assertTextAbsent(str(R.string.hint_close))
     }
 
     @Test
@@ -180,7 +165,7 @@ class AddUrlScreenTest {
 
         // Resolved from a resource now, so it is asserted through getString
         // rather than as a literal.
-        composeRule.onNodeWithText(str(R.string.addurl_https_only)).assertIsDisplayed()
+        robot.assertTextDisplayed(str(R.string.addurl_https_only))
         assertTrue(previews.isEmpty())
     }
 
@@ -189,18 +174,16 @@ class AddUrlScreenTest {
         showScreen()
 
         typeUrl("https://example.com/feed")
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        robot.pressDirectionCenter()
 
         val expected = context.getString(R.string.addurl_preview, "Parsed Show")
-        composeRule.waitUntilExactlyOneExists(hasText(expected), timeoutMillis = 5_000)
-        composeRule.onNodeWithText(expected).assertIsDisplayed()
+        robot.awaitExactText(expected, timeoutMillis = 5_000)
+        robot.assertTextDisplayed(expected)
         // While the field stays focused, the IME hint switches from "Fetch" to "Open".
-        composeRule.onNode(
-            hasTestTag("hint-OK") and hasText(str(R.string.hint_open)),
-        ).assertIsDisplayed()
-        composeRule.onNodeWithText(str(R.string.addurl_fetch)).assertDoesNotExist()
+        robot.assertTaggedTextDisplayed(str(R.string.hint_open), "hint-OK")
+        robot.assertTextAbsent(str(R.string.addurl_fetch))
 
-        composeRule.onNodeWithTag("hint-OK").performClick()
+        robot.clickTag("hint-OK")
 
         assertEquals(listOf("https://example.com/feed"), previews.map { it.feedUrl })
         assertEquals(listOf("Parsed Show"), previews.map { it.title })
@@ -216,11 +199,8 @@ class AddUrlScreenTest {
         typeUrl("https://example.com/feed")
         pressDownThenOk()
 
-        composeRule.waitUntilExactlyOneExists(
-            hasText(str(R.string.addurl_already_subscribed)),
-            timeoutMillis = 5_000,
-        )
-        composeRule.onNodeWithText(str(R.string.addurl_already_subscribed)).performClick()
+        robot.awaitExactText(str(R.string.addurl_already_subscribed), timeoutMillis = 5_000,)
+        robot.clickText(str(R.string.addurl_already_subscribed))
 
         assertEquals(1, openedShows.size)
         assertTrue(previews.isEmpty())

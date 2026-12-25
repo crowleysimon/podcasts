@@ -3,18 +3,7 @@ package com.crowleysimon.podcasts
 import android.app.NotificationManager
 import android.content.Context
 import android.view.KeyEvent
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsFocused
-import androidx.compose.ui.test.assertIsNotFocused
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.pressKey
+import com.crowleysimon.podcasts.testing.robots.RobotKey
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.ListenableWorker
 import androidx.work.WorkManager
@@ -68,6 +57,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import com.crowleysimon.podcasts.testing.robots.RefreshPipelineFlowRobot
 
 /**
  * The refresh pipeline's real entry points: the worker, Home's banner and
@@ -87,7 +77,7 @@ class RefreshPipelineFlowTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val robot = RefreshPipelineFlowRobot()
 
     @Inject
     lateinit var podcasts: PodcastRepository
@@ -222,18 +212,18 @@ class RefreshPipelineFlowTest {
         )
         awaitHome()
         val banner = "Some shows failed to refresh — OK to retry"
-        composeRule.waitUntilExactlyOneExists(hasText(banner), timeoutMillis = 5_000)
-        composeRule.onNodeWithTag("home-list").assertIsFocused()
+        robot.awaitExactText(banner, timeoutMillis = 5_000)
+        robot.assertTagFocused("home-list")
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionUp) }
-        composeRule.onNodeWithText(banner).assertIsFocused()
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        robot.pressDirectionUp()
+        robot.assertTextFocused(banner)
+        robot.pressDirectionCenter()
 
         // The summary is Home's own line (`HomeScreen.kt:266-278`), fed by the real
         // runner's real count through the banner's `refreshNow()`.
-        composeRule.waitUntilExactlyOneExists(hasText("2 new · 0 failed"), timeoutMillis = 10_000)
-        composeRule.waitUntilDoesNotExist(hasText(banner), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("Served episode two").assertIsDisplayed()
+        robot.awaitExactText("2 new · 0 failed", timeoutMillis = 10_000)
+        robot.awaitAbsentText(banner, timeoutMillis = 5_000)
+        robot.assertTextDisplayed("Served episode two")
         assertEquals(
             2,
             runBlocking { database.podcastDao().episodesForPodcast(podcastId).size },
@@ -251,18 +241,18 @@ class RefreshPipelineFlowTest {
         network.enqueueFeed(title = "Served Show", items = emptyList())
         awaitHome()
         val banner = "Some shows failed to refresh — OK to retry"
-        composeRule.waitUntilExactlyOneExists(hasText(banner), timeoutMillis = 5_000)
+        robot.awaitExactText(banner, timeoutMillis = 5_000)
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionUp) }
-        composeRule.onNodeWithText(banner).assertIsFocused()
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
+        robot.pressDirectionUp()
+        robot.assertTextFocused(banner)
+        robot.pressDirectionDown()
 
-        composeRule.onNodeWithText(banner).assertIsNotFocused()
-        composeRule.onNodeWithTag("home-list").assertIsFocused()
+        robot.assertTextNotFocused(banner)
+        robot.assertTagFocused("home-list")
         // Down handed focus back to the list: OK now opens the focused episode,
         // which is the user-visible difference from a banner that kept focus.
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("1 Play/Resume"), timeoutMillis = 5_000)
+        robot.pressDirectionCenter()
+        robot.awaitExactText("1 Play/Resume", timeoutMillis = 5_000)
     }
 
     // ------------------------------------------------------- SH-2: Show retry
@@ -276,18 +266,18 @@ class RefreshPipelineFlowTest {
         )
         awaitHome()
         openMoreRow(3, "Subscriptions")
-        composeRule.waitUntilExactlyOneExists(hasText(SHOW_TITLE), timeoutMillis = 5_000)
-        composeRule.onNodeWithText(SHOW_TITLE).performClick()
-        composeRule.waitUntilExactlyOneExists(hasText("HTTP 500"), timeoutMillis = 5_000)
+        robot.awaitExactText(SHOW_TITLE, timeoutMillis = 5_000)
+        robot.clickText(SHOW_TITLE)
+        robot.awaitExactText("HTTP 500", timeoutMillis = 5_000)
 
         // The Show banner is rows[0] and the list takes focus on entry, so OK
         // retries through `ShowViewModel.refreshNow()` and the real runner.
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        robot.pressDirectionCenter()
 
-        composeRule.waitUntilExactlyOneExists(hasText("1 new · 0 failed"), timeoutMillis = 10_000)
-        composeRule.waitUntilExactlyOneExists(hasText("Served episode one"), timeoutMillis = 5_000)
+        robot.awaitExactText("1 new · 0 failed", timeoutMillis = 10_000)
+        robot.awaitExactText("Served episode one", timeoutMillis = 5_000)
         assertNull(runBlocking { podcasts.getPodcast(podcastId)!!.errorMessage })
-        composeRule.onNodeWithText("HTTP 500").assertDoesNotExist()
+        robot.assertTextAbsent("HTTP 500")
     }
 
     // ------------------------------------- BG-6/BG-42: the real digest notifier
@@ -303,7 +293,7 @@ class RefreshPipelineFlowTest {
         )
         awaitHome()
         openMoreRow(1, "Refresh now")
-        composeRule.waitUntilExactlyOneExists(hasText("2 new · 0 failed"), timeoutMillis = 10_000)
+        robot.awaitExactText("2 new · 0 failed", timeoutMillis = 10_000)
 
         val manager = context.getSystemService(NotificationManager::class.java)
         val texts = shadowOf(manager).allNotifications.mapNotNull {
@@ -340,14 +330,14 @@ class RefreshPipelineFlowTest {
         )
         awaitHome()
         openMoreRow(1, "Refresh now")
-        composeRule.waitUntilExactlyOneExists(hasText("2 new · 0 failed"), timeoutMillis = 10_000)
+        robot.awaitExactText("2 new · 0 failed", timeoutMillis = 10_000)
 
         val newest = runBlocking { database.podcastDao().episodesForPodcast(podcastId) }
             .maxByOrNull { it.publishedAt ?: it.firstSeenAt }!!
         assertEquals("Served episode two", newest.title)
 
         val workManager = WorkManager.getInstance(context)
-        composeRule.waitUntil(timeoutMillis = 5_000) {
+        robot.waitUntil(timeoutMillis = 5_000) {
             workManager.getWorkInfosForUniqueWork("download-${newest.id}").get().isNotEmpty()
         }
         assertEquals(
@@ -422,19 +412,19 @@ class RefreshPipelineFlowTest {
         )
 
     private fun awaitHome() {
-        composeRule.waitUntilExactlyOneExists(hasText("Podcasts"), timeoutMillis = 10_000)
+        robot.awaitExactText("Podcasts", timeoutMillis = 10_000)
     }
 
     private fun openMoreRow(number: Int, label: String) {
         awaitHome()
         press(KeyEvent.KEYCODE_STAR)
-        composeRule.waitUntilExactlyOneExists(hasText("$number $label", substring = true), timeoutMillis = 5_000)
+        robot.awaitExactText("$number $label", substring = true, timeoutMillis = 5_000)
         press(KeyEvent.KEYCODE_0 + number)
-        composeRule.waitForIdle()
+        robot.waitForIdle()
     }
 
     private fun press(keyCode: Int) {
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(keyCode) }
+        robot.runOnActivity { dispatchKey(keyCode) }
     }
 
     private companion object {

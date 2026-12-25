@@ -1,10 +1,6 @@
 package com.crowleysimon.podcasts
 
 import android.view.KeyEvent
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithText
 import com.crowleysimon.podcasts.di.TestProductionBindings
 import com.crowleysimon.podcasts.testing.dispatchKey
 import dagger.hilt.android.testing.HiltAndroidRule
@@ -17,6 +13,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.crowleysimon.podcasts.testing.robots.MainActivityRecreationRobot
 
 @HiltAndroidTest
 @RunWith(RobolectricTestRunner::class)
@@ -30,7 +27,7 @@ class MainActivityRecreationTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val robot = MainActivityRecreationRobot()
 
     @Before
     fun setUp() {
@@ -45,23 +42,23 @@ class MainActivityRecreationTest {
     @Test
     fun activityRecreationPreservesNavigationBackStack() {
         // Start on Home, navigate Home -> More -> Settings.
-        composeRule.waitUntilExactlyOneExists(hasText("Podcasts"), timeoutMillis = 5_000)
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_STAR) }
-        composeRule.waitUntilExactlyOneExists(hasText("8 Settings", substring = true), timeoutMillis = 5_000)
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_8) }
-        composeRule.waitUntilExactlyOneExists(hasText("Theme: ", substring = true), timeoutMillis = 5_000)
+        robot.awaitExactText("Podcasts", timeoutMillis = 5_000)
+        robot.dispatchKey(KeyEvent.KEYCODE_STAR)
+        robot.awaitExactText("8 Settings", substring = true, timeoutMillis = 5_000)
+        robot.runOnActivity { dispatchKey(KeyEvent.KEYCODE_8) }
+        robot.awaitExactText("Theme: ", substring = true, timeoutMillis = 5_000)
 
         // Recreate Activity (simulates theme/config change or process death restoration).
-        composeRule.activityRule.scenario.recreate()
+        robot.recreate()
 
         // User stays on Settings after recreation.
-        composeRule.waitUntilExactlyOneExists(hasText("Theme: ", substring = true), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("Theme: ", substring = true).assertIsDisplayed()
+        robot.awaitExactText("Theme: ", substring = true, timeoutMillis = 5_000)
+        robot.assertTextDisplayed("Theme: ", substring = true)
 
         // Pressing Back returns to More, then Home, proving the full stack was restored.
-        composeRule.runOnUiThread { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
-        composeRule.waitUntilExactlyOneExists(hasText("8 Settings", substring = true), timeoutMillis = 5_000)
-        composeRule.runOnUiThread { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
-        composeRule.waitUntilExactlyOneExists(hasText("Podcasts"), timeoutMillis = 5_000)
+        robot.runOnActivity { onBackPressedDispatcher.onBackPressed() }
+        robot.awaitExactText("8 Settings", substring = true, timeoutMillis = 5_000)
+        robot.runOnActivity { onBackPressedDispatcher.onBackPressed() }
+        robot.awaitExactText("Podcasts", timeoutMillis = 5_000)
     }
 }

@@ -1,22 +1,17 @@
 package com.crowleysimon.podcasts.ui.screens.chapters
 
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.ui.semantics.ProgressBarRangeInfo
-import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasProgressBarRangeInfo
-import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
 import com.crowleysimon.podcasts.data.ChapterEntity
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import com.crowleysimon.podcasts.testing.robots.ChapterRowRobot
 
 @RunWith(RobolectricTestRunner::class)
 class ChapterRowTest {
     @get:Rule
-    val composeRule = createComposeRule()
+    val robot = ChapterRowRobot()
 
     private fun chapter() = ChapterEntity(
         id = "e1_10000",
@@ -30,7 +25,7 @@ class ChapterRowTest {
 
     @Test
     fun `the current chapter shows a primary bar and progress`() {
-        composeRule.setContent {
+        robot.setContent {
             MaterialTheme {
                 ChapterRow(
                     chapter = chapter(),
@@ -42,16 +37,14 @@ class ChapterRowTest {
             }
         }
 
-        composeRule.onNodeWithTag("chapter-current-marker", useUnmergedTree = true).assertIsDisplayed()
-        composeRule.onNodeWithText("Intro").assertIsDisplayed()
-        composeRule
-            .onNode(hasProgressBarRangeInfo(ProgressBarRangeInfo(0.5f, 0f..1f)))
-            .assertIsDisplayed()
+        robot.assertTagDisplayed("chapter-current-marker", useUnmergedTree = true)
+        robot.assertTextDisplayed("Intro")
+        robot.assertProgressBarDisplayed(0.5f, 0f..1f)
     }
 
     @Test
     fun `a non current chapter has no marker`() {
-        composeRule.setContent {
+        robot.setContent {
             MaterialTheme {
                 ChapterRow(
                     chapter = chapter(),
@@ -63,9 +56,7 @@ class ChapterRowTest {
             }
         }
 
-        composeRule.onNodeWithTag("chapter-current-marker", useUnmergedTree = true).assertDoesNotExist()
-        composeRule
-            .onNode(hasProgressBarRangeInfo(ProgressBarRangeInfo(0f, 0f..1f)))
-            .assertDoesNotExist()
+        robot.assertTagAbsent("chapter-current-marker", useUnmergedTree = true)
+        robot.assertProgressBarAbsent(0f, 0f..1f)
     }
 }

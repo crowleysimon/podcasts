@@ -1,12 +1,6 @@
 package com.crowleysimon.podcasts
 
 import android.view.KeyEvent
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.pressKey
 import androidx.lifecycle.Lifecycle
 import com.crowleysimon.podcasts.notifications.NotificationPermission
 import com.crowleysimon.podcasts.settings.SettingsStore
@@ -24,6 +18,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import com.crowleysimon.podcasts.testing.robots.SettingsNotificationBannerRobot
 
 @HiltAndroidTest
 @RunWith(RobolectricTestRunner::class)
@@ -33,7 +28,7 @@ class SettingsNotificationBannerTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val robot = SettingsNotificationBannerRobot()
 
     @Inject
     lateinit var settings: SettingsStore
@@ -41,7 +36,7 @@ class SettingsNotificationBannerTest {
     @Inject
     lateinit var permission: NotificationPermission
 
-    private val banner = hasText("Notifications are off in system settings — OK to open")
+    private val banner = "Notifications are off in system settings — OK to open"
 
     @Before
     fun setUp() {
@@ -53,12 +48,12 @@ class SettingsNotificationBannerTest {
     @Test
     fun notificationsOffBannerIsReachableAndOpensSystemSettings() {
         openSettings()
-        composeRule.waitUntilExactlyOneExists(banner, timeoutMillis = 5_000)
+        robot.awaitExactText(banner, timeoutMillis = 5_000)
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        robot.pressDirectionCenter()
 
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.activity.nextStartedIntent()?.action ==
+        robot.waitUntil(timeoutMillis = 5_000) {
+            robot.nextStartedIntent()?.action ==
                 android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS
         }
     }
@@ -66,20 +61,20 @@ class SettingsNotificationBannerTest {
     @Test
     fun notificationsBannerClearsWhenThePermissionIsGrantedOnResume() {
         openSettings()
-        composeRule.waitUntilExactlyOneExists(banner, timeoutMillis = 5_000)
+        robot.awaitExactText(banner, timeoutMillis = 5_000)
 
         (permission as FakeNotificationPermission).granted = true
-        composeRule.activityRule.scenario.moveToState(Lifecycle.State.STARTED)
-        composeRule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        robot.moveToState(Lifecycle.State.STARTED)
+        robot.moveToState(Lifecycle.State.RESUMED)
 
-        composeRule.waitUntilDoesNotExist(banner, timeoutMillis = 5_000)
+        robot.awaitAbsentText(banner, timeoutMillis = 5_000)
     }
 
     private fun openSettings() {
-        composeRule.waitUntilExactlyOneExists(hasText("Podcasts"), timeoutMillis = 5_000)
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_STAR) }
-        composeRule.waitUntilExactlyOneExists(hasText("8 Settings"), timeoutMillis = 5_000)
-        repeat(7) { composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) } }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        robot.awaitExactText("Podcasts", timeoutMillis = 5_000)
+        robot.dispatchKey(KeyEvent.KEYCODE_STAR)
+        robot.awaitExactText("8 Settings", timeoutMillis = 5_000)
+        repeat(7) { robot.pressDirectionDown() }
+        robot.pressDirectionCenter()
     }
 }
