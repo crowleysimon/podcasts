@@ -2,18 +2,13 @@ package com.crowleysimon.podcasts
 
 import android.content.Context
 import android.view.KeyEvent
-import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.pressKey
 import androidx.test.core.app.ApplicationProvider
 import com.crowleysimon.podcasts.data.DownloadRepository
 import com.crowleysimon.podcasts.data.DownloadState
@@ -24,7 +19,7 @@ import com.crowleysimon.podcasts.downloads.DownloadReconciler
 import com.crowleysimon.podcasts.downloads.DownloadWorkStatus
 import com.crowleysimon.podcasts.di.RecordingDownloadWorkInspector
 import com.crowleysimon.podcasts.settings.SettingsStore
-import com.crowleysimon.podcasts.testing.dispatchKey
+import com.crowleysimon.podcasts.testing.robots.PodcastsAppRobot
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
@@ -65,7 +60,9 @@ class DownloadStorageLifecycleFlowTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val app = PodcastsAppRobot()
+
+    private val composeRule get() = app.composeRule
 
     @Inject
     lateinit var podcasts: PodcastRepository
@@ -330,35 +327,27 @@ class DownloadStorageLifecycleFlowTest {
 
     private fun openDownloads() {
         awaitHome()
-        press(KeyEvent.KEYCODE_STAR)
-        composeRule.waitUntilExactlyOneExists(hasText("More"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("4 Downloads").performClick()
-        composeRule.waitUntilExactlyOneExists(hasText("Downloads"), timeoutMillis = 5_000)
+        app.moreMenu.openDownloads()
     }
 
     private fun openSubscriptions() {
         awaitHome()
-        press(KeyEvent.KEYCODE_STAR)
-        composeRule.waitUntilExactlyOneExists(hasText("3 Subscriptions"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("3 Subscriptions").performClick()
+        app.moreMenu.openSubscriptions()
         composeRule.waitUntilExactlyOneExists(hasText(SHOW_TITLE), timeoutMillis = 5_000)
     }
 
     private fun openShowOptions() {
         // The subscriptions list holds focus, so OK opens the show and the show screen
         // takes focus itself; Star is the show's own options key.
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        app.dpadCenter()
         composeRule.waitUntilExactlyOneExists(hasText("Episode one"), timeoutMillis = 5_000)
-        press(KeyEvent.KEYCODE_STAR)
-        composeRule.waitUntilExactlyOneExists(hasText("Show options"), timeoutMillis = 5_000)
+        app.show.openOptions()
     }
 
-    private fun awaitHome() {
-        composeRule.waitUntilExactlyOneExists(hasText("Podcasts"), timeoutMillis = 10_000)
-    }
+    private fun awaitHome() = app.home.awaitLoaded(timeoutMillis = 10_000)
 
     private fun press(keyCode: Int) {
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(keyCode) }
+        app.pressKey(keyCode)
     }
 
     private companion object {

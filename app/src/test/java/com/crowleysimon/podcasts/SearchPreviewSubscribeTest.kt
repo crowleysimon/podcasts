@@ -5,22 +5,19 @@ import android.view.KeyEvent
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyDescendant
-import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelected
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performTextInput
 import com.crowleysimon.podcasts.data.PodcastRepository
 import com.crowleysimon.podcasts.data.PodcastsDatabase
 import com.crowleysimon.podcasts.network.PodcastSearchClient
 import com.crowleysimon.podcasts.network.PodcastSearchResult
 import com.crowleysimon.podcasts.testing.FakePodcastSearchClient
-import com.crowleysimon.podcasts.testing.dispatchKey
 import com.crowleysimon.podcasts.testing.grantNotificationPermission
 import com.crowleysimon.podcasts.testing.nextStartedIntent
+import com.crowleysimon.podcasts.testing.robots.PodcastsAppRobot
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
@@ -43,7 +40,9 @@ class SearchPreviewSubscribeTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val app = PodcastsAppRobot()
+
+    private val composeRule get() = app.composeRule
 
     @Inject
     lateinit var database: PodcastsDatabase
@@ -103,21 +102,21 @@ class SearchPreviewSubscribeTest {
 
         // A number key sent while Preview is top reaches the focused row:
         // 2 opens the website and starts ACTION_VIEW for the feed URL.
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_2) }
-        composeRule.waitForIdle()
+        app.pressKey(KeyEvent.KEYCODE_2)
+        app.waitForIdle()
         val website = composeRule.activity.nextStartedIntent()
         assertEquals("the 2 shortcut must open the website", Intent.ACTION_VIEW, website?.action)
         assertEquals("https://found.example/feed", website?.data?.toString())
 
         // Down moves the highlight; the row selection is the observable the
         // DpadList/FocusableRow pair exists for.
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_DPAD_DOWN) }
-        composeRule.waitForIdle()
+        app.pressKey(KeyEvent.KEYCODE_DPAD_DOWN)
+        app.waitForIdle()
         assertRowSelected("3 Share feed URL")
 
         // OK confirms the highlighted row through the key.
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_DPAD_CENTER) }
-        composeRule.waitForIdle()
+        app.pressKey(KeyEvent.KEYCODE_DPAD_CENTER)
+        app.waitForIdle()
         val chooser = composeRule.activity.nextStartedIntent()
         assertEquals("OK must run the highlighted row", Intent.ACTION_CHOOSER, chooser?.action)
         @Suppress("DEPRECATION")
@@ -126,17 +125,14 @@ class SearchPreviewSubscribeTest {
         assertEquals("https://found.example/feed", send?.getStringExtra(Intent.EXTRA_TEXT))
 
         // Back closes the preview and returns to the search results.
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_BACK) }
+        app.back()
         composeRule.waitUntilExactlyOneExists(hasText("Found Show"), timeoutMillis = 5_000)
     }
 
     private fun openPreview() {
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_STAR) }
-        composeRule.waitUntilExactlyOneExists(hasText("9 Search"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("9 Search").performClick()
-        composeRule.waitUntilExactlyOneExists(hasSetTextAction(), timeoutMillis = 5_000)
-        composeRule.onNode(hasSetTextAction()).performTextInput("found")
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_DPAD_CENTER) }
+        app.moreMenu.openSearch()
+        app.search.typeQuery("found")
+        app.pressKey(KeyEvent.KEYCODE_DPAD_CENTER)
         composeRule.waitUntilExactlyOneExists(hasText("Found Show"), timeoutMillis = 5_000)
         composeRule.onNodeWithText("Found Show").performClick()
         composeRule.waitUntilExactlyOneExists(hasText("1 Subscribe"), timeoutMillis = 5_000)

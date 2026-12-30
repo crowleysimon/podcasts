@@ -1,15 +1,9 @@
 package com.crowleysimon.podcasts
 
 import android.content.Context
-import android.view.KeyEvent
-import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.pressKey
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.NetworkType
 import androidx.work.WorkInfo
@@ -21,7 +15,7 @@ import com.crowleysimon.podcasts.data.PodcastsDatabase
 import com.crowleysimon.podcasts.di.TestProductionBindings
 import com.crowleysimon.podcasts.settings.SettingsStore
 import com.crowleysimon.podcasts.testing.RealSchedulerTestApp_Application
-import com.crowleysimon.podcasts.testing.dispatchKey
+import com.crowleysimon.podcasts.testing.robots.PodcastsAppRobot
 import com.crowleysimon.podcasts.work.WorkManagerRefreshScheduler
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
@@ -61,7 +55,9 @@ class SettingsFlowTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val app = PodcastsAppRobot()
+
+    private val composeRule get() = app.composeRule
 
     @Inject
     lateinit var settings: SettingsStore
@@ -89,28 +85,19 @@ class SettingsFlowTest {
     }
 
     private fun openSettings() {
-        composeRule.waitUntilExactlyOneExists(hasText("Podcasts"), timeoutMillis = 5_000)
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_STAR) }
-        composeRule.waitUntilExactlyOneExists(hasText("8 Settings", substring = true), timeoutMillis = 5_000)
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_8) }
-        composeRule.waitUntilExactlyOneExists(hasText("Theme: ", substring = true), timeoutMillis = 5_000)
+        app.home.awaitLoaded()
+        app.moreMenu.openSettingsByKey()
     }
 
     private fun down(times: Int) {
-        repeat(times) { composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) } }
+        repeat(times) { app.dpadDown() }
     }
 
-    private fun up() {
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionUp) }
-    }
+    private fun up() = app.dpadUp()
 
-    private fun right() {
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
-    }
+    private fun right() = app.dpadRight()
 
-    private fun center() {
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-    }
+    private fun center() = app.dpadCenter()
 
     private fun awaitText(text: String, substring: Boolean = false) {
         composeRule.waitUntilExactlyOneExists(hasText(text, substring = substring), timeoutMillis = 5_000)

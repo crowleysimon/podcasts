@@ -2,15 +2,10 @@ package com.crowleysimon.podcasts
 
 import android.content.Context
 import android.view.KeyEvent
-import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelected
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.pressKey
 import androidx.test.core.app.ApplicationProvider
 import com.crowleysimon.podcasts.data.ChapterRepository
 import com.crowleysimon.podcasts.data.DownloadState
@@ -23,8 +18,8 @@ import com.crowleysimon.podcasts.playback.PlaybackConnection
 import com.crowleysimon.podcasts.playback.PlaybackCoordinator
 import com.crowleysimon.podcasts.playback.SleepTimerPreset
 import com.crowleysimon.podcasts.testing.PlaybackServiceRule
-import com.crowleysimon.podcasts.testing.dispatchKey
 import com.crowleysimon.podcasts.testing.pressDownUntilRowDisplayed
+import com.crowleysimon.podcasts.testing.robots.PodcastsAppRobot
 import com.crowleysimon.podcasts.testing.testMp3CodecConfig
 import com.crowleysimon.podcasts.testing.writeSilenceWav
 import dagger.hilt.android.testing.HiltAndroidRule
@@ -72,7 +67,9 @@ class SpeedSleepAndChaptersFlowTest {
     val codecs = testMp3CodecConfig()
 
     @get:Rule(order = 3)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val app = PodcastsAppRobot()
+
+    private val composeRule get() = app.composeRule
 
     @Inject
     lateinit var podcasts: PodcastRepository
@@ -187,28 +184,28 @@ class SpeedSleepAndChaptersFlowTest {
     }
 
     private fun press(keyCode: Int) {
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(keyCode) }
-        composeRule.waitForIdle()
+        app.pressKey(keyCode)
+        app.waitForIdle()
     }
 
     private fun pressBack() {
         composeRule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
-        composeRule.waitForIdle()
+        app.waitForIdle()
     }
 
     private fun navDown() {
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.waitForIdle()
+        app.dpadDown()
+        app.waitForIdle()
     }
 
     private fun navUp() {
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionUp) }
-        composeRule.waitForIdle()
+        app.dpadUp()
+        app.waitForIdle()
     }
 
     private fun navCenter() {
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitForIdle()
+        app.dpadCenter()
+        app.waitForIdle()
     }
 
     private fun anyNodeWith(text: String, substring: Boolean = false): Boolean =

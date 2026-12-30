@@ -2,19 +2,14 @@ package com.crowleysimon.podcasts
 
 import android.content.Context
 import android.view.KeyEvent
-import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelected
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.pressKey
 import androidx.test.core.app.ApplicationProvider
 import com.crowleysimon.podcasts.data.DownloadState
 import com.crowleysimon.podcasts.data.EpisodeEntity
@@ -28,7 +23,7 @@ import com.crowleysimon.podcasts.playback.SleepTimerPreset
 import com.crowleysimon.podcasts.settings.SettingsStore
 import com.crowleysimon.podcasts.testing.FakeDownloadScheduler
 import com.crowleysimon.podcasts.testing.PlaybackServiceRule
-import com.crowleysimon.podcasts.testing.dispatchKey
+import com.crowleysimon.podcasts.testing.robots.PodcastsAppRobot
 import com.crowleysimon.podcasts.testing.testMp3CodecConfig
 import com.crowleysimon.podcasts.testing.writeSilenceWav
 import dagger.hilt.android.testing.HiltAndroidRule
@@ -75,7 +70,9 @@ class NowPlayingActionsFlowTest {
     val codecs = testMp3CodecConfig()
 
     @get:Rule(order = 3)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val app = PodcastsAppRobot()
+
+    private val composeRule get() = app.composeRule
 
     @Inject
     lateinit var podcasts: PodcastRepository
@@ -189,7 +186,7 @@ class NowPlayingActionsFlowTest {
     )
 
     private fun press(keyCode: Int) {
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(keyCode) }
+        app.pressKey(keyCode)
     }
 
     /**
@@ -197,15 +194,11 @@ class NowPlayingActionsFlowTest {
      * API on the focused node, the way the existing Now Playing tests drive its
      * list; the activity-dispatch path is kept for the global system keys.
      */
-    private fun navigate(key: Key) {
-        composeRule.onRoot().performKeyInput { pressKey(key) }
-    }
+    private fun navDown() = app.dpadDown()
 
-    private fun navDown() = navigate(Key.DirectionDown)
+    private fun navUp() = app.dpadUp()
 
-    private fun navUp() = navigate(Key.DirectionUp)
-
-    private fun navCenter() = navigate(Key.DirectionCenter)
+    private fun navCenter() = app.dpadCenter()
 
     private fun startPlaying() {
         playbackScope.launch { coordinator.playEpisode(PLAY_ID) }

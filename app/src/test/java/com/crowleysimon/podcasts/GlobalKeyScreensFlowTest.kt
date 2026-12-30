@@ -1,17 +1,12 @@
 package com.crowleysimon.podcasts
 
 import android.view.KeyEvent
-import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.performTextInput
-import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.printToString
 import com.crowleysimon.podcasts.data.DownloadState
 import com.crowleysimon.podcasts.data.EpisodeEntity
@@ -21,7 +16,7 @@ import com.crowleysimon.podcasts.data.QueueRepository
 import com.crowleysimon.podcasts.network.PodcastSearchClient
 import com.crowleysimon.podcasts.network.PodcastSearchResult
 import com.crowleysimon.podcasts.testing.FakePodcastSearchClient
-import com.crowleysimon.podcasts.testing.dispatchKey
+import com.crowleysimon.podcasts.testing.robots.PodcastsAppRobot
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
@@ -52,7 +47,9 @@ class GlobalKeyScreensFlowTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val app = PodcastsAppRobot()
+
+    private val composeRule get() = app.composeRule
 
     @Inject
     lateinit var podcasts: PodcastRepository
@@ -131,18 +128,15 @@ class GlobalKeyScreensFlowTest {
     }
 
     private fun press(keyCode: Int) {
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(keyCode) }
-        composeRule.waitForIdle()
+        app.pressKey(keyCode)
+        app.waitForIdle()
     }
 
-    private fun waitHome() {
-        composeRule.waitUntilExactlyOneExists(hasText("Podcasts"), timeoutMillis = 5_000)
-    }
+    private fun waitHome() = app.home.awaitLoaded()
 
     private fun openMore() {
         waitHome()
-        press(KeyEvent.KEYCODE_STAR)
-        composeRule.waitUntilExactlyOneExists(hasText("1 Refresh now"), timeoutMillis = 5_000)
+        app.openMore()
     }
 
     private fun openMoreRow(number: Int, label: String) {
@@ -159,14 +153,14 @@ class GlobalKeyScreensFlowTest {
         waitHome()
         composeRule.waitUntilExactlyOneExists(hasText(EPISODE_TITLE), timeoutMillis = 5_000)
         press(KeyEvent.KEYCODE_DPAD_CENTER)
-        composeRule.waitUntilExactlyOneExists(hasText("1 Play/Resume"), timeoutMillis = 5_000)
+        app.episode.awaitShown()
     }
 
     private fun openShow() {
         openMoreRow(3, "Subscriptions")
         composeRule.waitUntilExactlyOneExists(hasText(SHOW_TITLE), timeoutMillis = 5_000)
         composeRule.onNodeWithText(SHOW_TITLE).performClick()
-        composeRule.waitUntilExactlyOneExists(hasText("Filter: All"), timeoutMillis = 5_000)
+        app.show.awaitShown()
     }
 
     /**
@@ -177,9 +171,9 @@ class GlobalKeyScreensFlowTest {
      */
     private fun openSettingsTailRow(ups: Int, destinationText: String) {
         openMoreRow(8, "Settings")
-        composeRule.waitUntilExactlyOneExists(hasText("Theme: ", substring = true), timeoutMillis = 5_000)
-        repeat(ups) { composeRule.onRoot().performKeyInput { pressKey(Key.DirectionUp) } }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        app.settings.awaitShown()
+        repeat(ups) { app.dpadUp() }
+        app.dpadCenter()
         composeRule.waitUntilExactlyOneExists(hasText(destinationText, substring = true), timeoutMillis = 5_000)
     }
 
@@ -187,7 +181,7 @@ class GlobalKeyScreensFlowTest {
     private fun searchAndFocusResults(query: String) {
         openMoreRow(9, "Search")
         composeRule.waitUntilExactlyOneExists(hasSetTextAction(), timeoutMillis = 5_000)
-        composeRule.onNode(hasSetTextAction()).performTextInput(query)
+        app.search.typeQuery(query)
         press(KeyEvent.KEYCODE_DPAD_CENTER)
         val tree = runCatching { composeRule.onRoot().printToString() }.getOrDefault("<none>")
         val found = runCatching {
@@ -264,7 +258,7 @@ class GlobalKeyScreensFlowTest {
     fun starOnPreviewDoesNotOpenAnything() {
         openMoreRow(9, "Search")
         composeRule.waitUntilExactlyOneExists(hasSetTextAction(), timeoutMillis = 5_000)
-        composeRule.onNode(hasSetTextAction()).performTextInput("preview")
+        app.search.typeQuery("preview")
         press(KeyEvent.KEYCODE_DPAD_CENTER)
         composeRule.waitUntilExactlyOneExists(hasText(PREVIEW_TITLE), timeoutMillis = 5_000)
         composeRule.onNodeWithText(PREVIEW_TITLE).performClick()

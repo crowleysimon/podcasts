@@ -9,7 +9,6 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -30,9 +29,9 @@ import com.crowleysimon.podcasts.network.PodcastSearchResult
 import com.crowleysimon.podcasts.playback.PlaybackConnection
 import com.crowleysimon.podcasts.settings.SettingsStore
 import com.crowleysimon.podcasts.testing.PlaybackServiceRule
-import com.crowleysimon.podcasts.testing.dispatchKey
 import com.crowleysimon.podcasts.testing.nextStartedIntent
 import com.crowleysimon.podcasts.testing.pressDownUntilRowDisplayed
+import com.crowleysimon.podcasts.testing.robots.PodcastsAppRobot
 import com.crowleysimon.podcasts.testing.testMp3CodecConfig
 import com.crowleysimon.podcasts.testing.writeSilenceWav
 import dagger.hilt.android.testing.HiltAndroidRule
@@ -90,7 +89,9 @@ class RouteSurfaceFlowTest {
     val codecs = testMp3CodecConfig()
 
     @get:Rule(order = 3)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val app = PodcastsAppRobot()
+
+    private val composeRule get() = app.composeRule
 
     @Inject
     lateinit var podcasts: PodcastRepository
@@ -247,7 +248,7 @@ class RouteSurfaceFlowTest {
      * `waitForIdle` would sit on the looper those coroutines need.
      */
     private fun press(keyCode: Int) {
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(keyCode) }
+        app.pressKey(keyCode)
     }
 
     /** Whether any node with this text is in the tree, without throwing if none. */
@@ -255,14 +256,13 @@ class RouteSurfaceFlowTest {
         composeRule.onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty()
     }.getOrDefault(false)
 
-    private fun back() = press(KeyEvent.KEYCODE_BACK)
+    private fun back() = app.back()
 
     private fun more() = press(KeyEvent.KEYCODE_STAR)
 
     private fun openMore() {
-        composeRule.waitUntilExactlyOneExists(hasText("Podcasts"), timeoutMillis = 5_000)
-        more()
-        composeRule.waitUntilExactlyOneExists(hasText("More"), timeoutMillis = 5_000)
+        app.home.awaitLoaded()
+        app.openMore()
     }
 
     /** A row on the More screen, entered by its number key as a keypad user would. */

@@ -1,28 +1,23 @@
 package com.crowleysimon.podcasts
 
-import android.view.KeyEvent
-import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.pressKey
 import com.crowleysimon.podcasts.data.DownloadState
 import com.crowleysimon.podcasts.data.EpisodeEntity
 import com.crowleysimon.podcasts.data.PodcastRepository
 import com.crowleysimon.podcasts.data.PodcastsDatabase
 import com.crowleysimon.podcasts.data.QueueRepository
 import com.crowleysimon.podcasts.testing.FakeRefresher
-import com.crowleysimon.podcasts.testing.dispatchKey
+import com.crowleysimon.podcasts.testing.robots.PodcastsAppRobot
 import com.crowleysimon.podcasts.work.Refresher
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
@@ -45,7 +40,9 @@ class HomeFlowTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val app = PodcastsAppRobot()
+
+    private val composeRule get() = app.composeRule
 
     @Inject
     lateinit var podcasts: PodcastRepository
@@ -124,10 +121,10 @@ class HomeFlowTest {
         composeRule.onNodeWithText("Podcasts").assertIsDisplayed()
         composeRule.waitUntilExactlyOneExists(hasText(EPISODE_TITLE), timeoutMillis = 5_000)
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        app.dpadDown()
+        app.home.openFocusedEpisode()
 
-        composeRule.waitUntilDoesNotExist(hasText("Podcasts"), timeoutMillis = 5_000)
+        app.home.awaitGone()
         composeRule.onNodeWithText(EPISODE_TITLE).assertIsDisplayed()
         composeRule.onNodeWithText(SHOW_TITLE, substring = true).assertIsDisplayed()
     }
@@ -135,37 +132,29 @@ class HomeFlowTest {
     @Test
     fun poundOpensTheEmptyPlayerWhenNothingIsPlaying() {
         composeRule.onNodeWithText("Podcasts").assertIsDisplayed()
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_POUND) }
+        app.openNowPlaying()
 
-        composeRule.waitUntilExactlyOneExists(hasText("Now Playing"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("Nothing is playing").assertIsDisplayed()
+        app.nowPlaying.awaitEmpty()
 
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_POUND) }
-        composeRule.waitUntilExactlyOneExists(hasText("Podcasts"), timeoutMillis = 5_000)
+        app.nowPlaying.close()
+        app.home.awaitLoaded()
         composeRule.onNodeWithText("Podcasts").assertIsDisplayed()
     }
 
     @Test
     fun moreOpensSearch() {
         composeRule.onNodeWithText("Podcasts").assertIsDisplayed()
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_STAR) }
+        app.moreMenu.openSearch()
 
-        composeRule.waitUntilDoesNotExist(hasText("Podcasts"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("9 Search").performClick()
-
-        composeRule.waitUntilExactlyOneExists(
-            hasText("Search: ", substring = true),
-            timeoutMillis = 5_000,
-        )
         composeRule.onNodeWithText("Search: ", substring = true).assertIsDisplayed()
     }
 
     @Test
     fun starOpensMore() {
         composeRule.onNodeWithText("Podcasts").assertIsDisplayed()
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_STAR) }
+        app.openMore()
 
-        composeRule.waitUntilDoesNotExist(hasText("Podcasts"), timeoutMillis = 5_000)
+        app.home.awaitGone()
         composeRule.onNodeWithText("More").assertIsDisplayed()
     }
 
@@ -175,7 +164,7 @@ class HomeFlowTest {
         composeRule.waitUntilExactlyOneExists(hasText(IN_PROGRESS_TITLE), timeoutMillis = 5_000)
         composeRule.onNodeWithText(EPISODE_TITLE).assertDoesNotExist()
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
+        app.home.openNewReleasesTab()
 
         composeRule.waitUntilExactlyOneExists(hasText(EPISODE_TITLE), timeoutMillis = 5_000)
         composeRule.onNodeWithText("New releases").assertIsSelected()
@@ -186,9 +175,9 @@ class HomeFlowTest {
         seedInProgressEpisode()
         composeRule.waitUntilExactlyOneExists(hasText(IN_PROGRESS_TITLE), timeoutMillis = 5_000)
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
+        app.home.openNewReleasesTab()
         composeRule.waitUntilExactlyOneExists(hasText(EPISODE_TITLE), timeoutMillis = 5_000)
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionLeft) }
+        app.home.openInProgressTab()
 
         composeRule.waitUntilDoesNotExist(hasText(EPISODE_TITLE), timeoutMillis = 5_000)
         composeRule.onNodeWithText(IN_PROGRESS_TITLE).assertIsDisplayed()
@@ -210,7 +199,7 @@ class HomeFlowTest {
     fun emptyInProgressTabShowsItsMessage() {
         composeRule.waitUntilExactlyOneExists(hasText(EPISODE_TITLE), timeoutMillis = 5_000)
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionLeft) }
+        app.dpadLeft()
 
         composeRule.waitUntilExactlyOneExists(
             hasText("Nothing in progress — episodes you start show up here"),
@@ -249,7 +238,7 @@ class HomeFlowTest {
         composeRule.onNodeWithText("Open").assertIsDisplayed()
         composeRule.onNodeWithText("More").assertIsDisplayed()
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionLeft) }
+        app.dpadLeft()
         composeRule.waitUntilExactlyOneExists(
             hasText("Nothing in progress — episodes you start show up here"),
             timeoutMillis = 5_000,
@@ -260,18 +249,13 @@ class HomeFlowTest {
         composeRule.onNodeWithText("Open").assertDoesNotExist()
         composeRule.onNodeWithText("More").assertIsDisplayed()
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
+        app.dpadRight()
         composeRule.waitUntilExactlyOneExists(hasText(EPISODE_TITLE), timeoutMillis = 5_000)
         composeRule.onNodeWithTag("hint-OK").assertExists()
 
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_STAR) }
-        composeRule.waitUntilExactlyOneExists(hasText("2 Queue"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("2 Queue").performClick()
-        composeRule.waitUntilExactlyOneExists(
-            hasText("Queue is empty — use Add to queue on an episode"),
-            timeoutMillis = 5_000,
-        )
-        composeRule.waitForIdle()
+        app.moreMenu.openQueue()
+        app.queue.awaitEmpty()
+        app.waitForIdle()
         // An empty queue has nothing to choose.
         composeRule.onNodeWithTag("hint-OK").assertDoesNotExist()
         composeRule.onNodeWithText("Choose").assertDoesNotExist()
@@ -316,11 +300,11 @@ class HomeFlowTest {
         val before = (refresher as FakeRefresher).calls
 
         composeRule.onNodeWithTag("home-list").assertIsFocused()
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionUp) }
+        app.dpadUp()
         composeRule.onNodeWithText("Some shows failed to refresh — OK to retry").assertIsFocused()
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        app.dpadCenter()
 
-        composeRule.waitUntil(timeoutMillis = 5_000) {
+        app.await {
             (refresher as FakeRefresher).calls > before
         }
     }
@@ -330,11 +314,11 @@ class HomeFlowTest {
         seedNewestEpisode()
         composeRule.waitUntilExactlyOneExists(hasText(NEWEST_TITLE), timeoutMillis = 5_000)
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        app.dpadDown()
+        app.dpadDown()
+        app.dpadCenter()
 
-        composeRule.waitUntilDoesNotExist(hasText("Podcasts"), timeoutMillis = 5_000)
+        app.home.awaitGone()
         composeRule.onNodeWithText(NEWEST_TITLE).assertIsDisplayed()
     }
 
@@ -343,30 +327,30 @@ class HomeFlowTest {
         seedNewestEpisode()
         composeRule.waitUntilExactlyOneExists(hasText(NEWEST_TITLE), timeoutMillis = 5_000)
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionUp) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        app.dpadUp()
+        app.dpadCenter()
 
-        composeRule.waitUntilDoesNotExist(hasText("Podcasts"), timeoutMillis = 5_000)
+        app.home.awaitGone()
         composeRule.onNodeWithText(EPISODE_TITLE).assertIsDisplayed()
     }
 
     @Test
     fun moreRestoresTheShortcutRowAfterBack() {
-        composeRule.waitUntilExactlyOneExists(hasText("Podcasts"), timeoutMillis = 5_000)
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_STAR) }
+        app.home.awaitLoaded()
+        app.openMore()
         composeRule.waitUntilExactlyOneExists(hasText("4 Downloads"), timeoutMillis = 5_000)
 
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_4) }
-        composeRule.waitUntilExactlyOneExists(hasText("Downloads", substring = false), timeoutMillis = 5_000)
+        app.pressKey(android.view.KeyEvent.KEYCODE_4)
+        app.downloads.awaitShown()
         composeRule.waitUntil(timeoutMillis = 5_000) {
             composeRule.onAllNodes(hasText("4 Downloads")).fetchSemanticsNodes().isEmpty()
         }
 
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_BACK) }
+        app.back()
         composeRule.waitUntilExactlyOneExists(hasText("4 Downloads"), timeoutMillis = 5_000)
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("Downloads", substring = false), timeoutMillis = 5_000)
+        app.dpadCenter()
+        app.downloads.awaitShown()
     }
 
     @Test
@@ -377,15 +361,15 @@ class HomeFlowTest {
         }
         composeRule.waitUntilExactlyOneExists(hasText("Third episode"), timeoutMillis = 5_000)
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        app.dpadDown()
+        app.dpadCenter()
         composeRule.waitUntilExactlyOneExists(hasText("Show notes"), timeoutMillis = 5_000)
 
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_BACK) }
+        app.back()
         composeRule.waitUntilExactlyOneExists(hasText("Third episode"), timeoutMillis = 5_000)
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilDoesNotExist(hasText("Podcasts"), timeoutMillis = 5_000)
+        app.dpadCenter()
+        app.home.awaitGone()
         composeRule.onNodeWithText("Second episode").assertIsDisplayed()
         composeRule.onNodeWithText("Third episode").assertDoesNotExist()
     }

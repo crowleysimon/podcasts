@@ -5,7 +5,6 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -34,8 +33,8 @@ import com.crowleysimon.podcasts.testing.FakeEpisodeNotifier
 import com.crowleysimon.podcasts.testing.FakeDownloadScheduler
 import com.crowleysimon.podcasts.testing.FakePodcastSearchClient
 import com.crowleysimon.podcasts.testing.MockPodcastNetworkRule
-import com.crowleysimon.podcasts.testing.dispatchKey
 import com.crowleysimon.podcasts.testing.grantNotificationPermission
+import com.crowleysimon.podcasts.testing.robots.PodcastsAppRobot
 import com.crowleysimon.podcasts.work.RefreshRunner
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
@@ -85,7 +84,9 @@ class MockFeedRefreshFlowTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val app = PodcastsAppRobot()
+
+    private val composeRule get() = app.composeRule
 
     @Inject
     lateinit var podcasts: PodcastRepository
@@ -411,20 +412,17 @@ class MockFeedRefreshFlowTest {
         ),
     )
 
-    private fun awaitHome() {
-        composeRule.waitUntilExactlyOneExists(hasText("Podcasts"), timeoutMillis = 10_000)
-    }
+    private fun awaitHome() = app.home.awaitLoaded(timeoutMillis = 10_000)
 
-    private fun back() = press(KeyEvent.KEYCODE_BACK)
+    private fun back() = app.back()
 
     private fun press(keyCode: Int) {
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(keyCode) }
+        app.pressKey(keyCode)
     }
 
     private fun openMore() {
         awaitHome()
-        press(KeyEvent.KEYCODE_STAR)
-        composeRule.waitUntilExactlyOneExists(hasText("More"), timeoutMillis = 5_000)
+        app.openMore()
     }
 
     /**

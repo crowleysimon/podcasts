@@ -8,7 +8,6 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -39,9 +38,9 @@ import com.crowleysimon.podcasts.notifications.AndroidEpisodeNotifier
 import com.crowleysimon.podcasts.notifications.EpisodeNotifier
 import com.crowleysimon.podcasts.settings.SettingsStore
 import com.crowleysimon.podcasts.testing.MockPodcastNetworkRule
-import com.crowleysimon.podcasts.testing.dispatchKey
 import com.crowleysimon.podcasts.testing.grantNotificationPermission
 import com.crowleysimon.podcasts.testing.resetWorkManager
+import com.crowleysimon.podcasts.testing.robots.PodcastsAppRobot
 import com.crowleysimon.podcasts.work.RefreshRunner
 import com.crowleysimon.podcasts.work.RefreshCoordinator
 import com.crowleysimon.podcasts.work.RefreshWorker
@@ -87,7 +86,9 @@ class RefreshPipelineFlowTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val app = PodcastsAppRobot()
+
+    private val composeRule get() = app.composeRule
 
     @Inject
     lateinit var podcasts: PodcastRepository
@@ -421,20 +422,18 @@ class RefreshPipelineFlowTest {
             ),
         )
 
-    private fun awaitHome() {
-        composeRule.waitUntilExactlyOneExists(hasText("Podcasts"), timeoutMillis = 10_000)
-    }
+    private fun awaitHome() = app.home.awaitLoaded(timeoutMillis = 10_000)
 
     private fun openMoreRow(number: Int, label: String) {
         awaitHome()
-        press(KeyEvent.KEYCODE_STAR)
+        app.openMore()
         composeRule.waitUntilExactlyOneExists(hasText("$number $label", substring = true), timeoutMillis = 5_000)
         press(KeyEvent.KEYCODE_0 + number)
-        composeRule.waitForIdle()
+        app.waitForIdle()
     }
 
     private fun press(keyCode: Int) {
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(keyCode) }
+        app.pressKey(keyCode)
     }
 
     private companion object {

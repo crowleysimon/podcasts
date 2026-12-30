@@ -4,19 +4,14 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.view.KeyEvent
-import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelected
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.pressKey
 import androidx.test.core.app.ApplicationProvider
 import com.crowleysimon.podcasts.data.PodcastRepository
 import com.crowleysimon.podcasts.data.PodcastsDatabase
-import com.crowleysimon.podcasts.testing.dispatchKey
 import com.crowleysimon.podcasts.testing.pressDownUntilRowDisplayed
+import com.crowleysimon.podcasts.testing.robots.PodcastsAppRobot
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
@@ -52,7 +47,9 @@ class OpmlImportRetryFlowTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val app = PodcastsAppRobot()
+
+    private val composeRule get() = app.composeRule
 
     @Inject
     lateinit var database: PodcastsDatabase
@@ -80,18 +77,18 @@ class OpmlImportRetryFlowTest {
     }
 
     private fun press(keyCode: Int) {
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(keyCode) }
-        composeRule.waitForIdle()
+        app.pressKey(keyCode)
+        app.waitForIdle()
     }
 
     private fun pressBack() {
         composeRule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
-        composeRule.waitForIdle()
+        app.waitForIdle()
     }
 
     @Test
     fun opmlImportSurfacesFailedFeedAndKeypadRetryUpgradesAndSubscribesIt() {
-        composeRule.waitUntilExactlyOneExists(hasText("Podcasts"), timeoutMillis = 5_000)
+        app.home.awaitLoaded()
 
         val opmlFile = File(context.cacheDir, "mixed-import.opml").apply {
             writeText(
@@ -111,7 +108,7 @@ class OpmlImportRetryFlowTest {
         composeRule.runOnUiThread {
             composeRule.activity.handleIncomingIntent(Intent(Intent.ACTION_VIEW, Uri.fromFile(opmlFile)))
         }
-        composeRule.waitForIdle()
+        app.waitForIdle()
 
         // MoreScreen opens with the mixed import summary and the failed-feed retry row.
         composeRule.waitUntilExactlyOneExists(
@@ -135,13 +132,13 @@ class OpmlImportRetryFlowTest {
                 useUnmergedTree = true,
             ).fetchSemanticsNodes().isNotEmpty()
             if (isFocused) return@repeat
-            composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-            composeRule.waitForIdle()
+            app.dpadDown()
+            app.waitForIdle()
         }
 
         // Confirm the focused failed-feed row with OK to retry with HTTPS upgrade.
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitForIdle()
+        app.dpadCenter()
+        app.waitForIdle()
 
         composeRule.waitUntilExactlyOneExists(hasText("Added $HTTP_TITLE"), timeoutMillis = 5_000)
         composeRule.waitUntilDoesNotExist(hasText(retryLabel), timeoutMillis = 5_000)
@@ -167,7 +164,7 @@ class OpmlImportRetryFlowTest {
             timeoutMillis = 5_000,
         )
         pressBack()
-        composeRule.waitUntilExactlyOneExists(hasText("Podcasts"), timeoutMillis = 5_000)
+        app.home.awaitLoaded()
     }
 
     private companion object {

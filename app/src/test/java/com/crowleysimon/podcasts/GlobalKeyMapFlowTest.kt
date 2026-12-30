@@ -4,7 +4,6 @@ import android.content.Context
 import android.view.KeyEvent
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.core.app.ApplicationProvider
 import com.crowleysimon.podcasts.data.DownloadState
@@ -14,7 +13,7 @@ import com.crowleysimon.podcasts.data.PodcastsDatabase
 import com.crowleysimon.podcasts.data.QueueRepository
 import com.crowleysimon.podcasts.playback.PlaybackConnection
 import com.crowleysimon.podcasts.testing.PlaybackServiceRule
-import com.crowleysimon.podcasts.testing.dispatchKey
+import com.crowleysimon.podcasts.testing.robots.PodcastsAppRobot
 import com.crowleysimon.podcasts.testing.testMp3CodecConfig
 import com.crowleysimon.podcasts.testing.writeSilenceWav
 import dagger.hilt.android.testing.HiltAndroidRule
@@ -56,7 +55,9 @@ class GlobalKeyMapFlowTest {
     val codecs = testMp3CodecConfig()
 
     @get:Rule(order = 3)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val app = PodcastsAppRobot()
+
+    private val composeRule get() = app.composeRule
 
     @Inject
     lateinit var podcasts: PodcastRepository
@@ -171,12 +172,10 @@ class GlobalKeyMapFlowTest {
     )
 
     private fun press(keyCode: Int) {
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(keyCode) }
+        app.pressKey(keyCode)
     }
 
-    private fun waitHome() {
-        composeRule.waitUntilExactlyOneExists(hasText("Podcasts"), timeoutMillis = 5_000)
-    }
+    private fun waitHome() = app.home.awaitLoaded()
 
     private fun isPlaying(id: String): Boolean =
         connection.state.value.currentEpisodeId == id && connection.state.value.isPlaying
@@ -187,8 +186,7 @@ class GlobalKeyMapFlowTest {
 
     private fun openAddUrl() {
         waitHome()
-        press(KeyEvent.KEYCODE_STAR)
-        composeRule.waitUntilExactlyOneExists(hasText("1 Refresh now"), timeoutMillis = 5_000)
+        app.openMore()
         // The numbered shortcut is focus-independent; Down presses are not,
         // because focus lands on the More list asynchronously.
         press(KeyEvent.KEYCODE_5)
@@ -256,9 +254,7 @@ class GlobalKeyMapFlowTest {
         waitHome()
 
         val consumed = runCatching {
-            var result = false
-            composeRule.runOnUiThread { result = composeRule.activity.dispatchKey(KeyEvent.KEYCODE_CALL) }
-            result
+            app.pressKey(KeyEvent.KEYCODE_CALL)
         }.getOrDefault(false)
         assertTrue("Call must still be consumed with nothing to resume", consumed)
         playbackRule.settle(500)
@@ -278,9 +274,7 @@ class GlobalKeyMapFlowTest {
         openAddUrl()
 
         val consumed = runCatching {
-            var result = false
-            composeRule.runOnUiThread { result = composeRule.activity.dispatchKey(KeyEvent.KEYCODE_CALL) }
-            result
+            app.pressKey(KeyEvent.KEYCODE_CALL)
         }.getOrDefault(false)
         assertTrue("Call must still be consumed while the field is focused", consumed)
         // A positive start is what the mutation would produce; give it real
