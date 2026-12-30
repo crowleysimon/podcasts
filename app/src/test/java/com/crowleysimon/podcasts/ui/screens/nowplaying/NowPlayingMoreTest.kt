@@ -60,6 +60,7 @@ class NowPlayingMoreTest {
                     onMarkPlayed = { marked = true },
                     onShare = {},
                     onOpenPage = {},
+                    onOpenPodcast = {},
                     onClose = {},
                 )
             }
@@ -83,6 +84,7 @@ class NowPlayingMoreTest {
                     onMarkPlayed = {},
                     onShare = {},
                     onOpenPage = {},
+                    onOpenPodcast = {},
                     onClose = {},
                 )
             }
@@ -100,11 +102,34 @@ class NowPlayingMoreTest {
                     onMarkPlayed = {},
                     onShare = {},
                     onOpenPage = {},
+                    onOpenPodcast = {},
                     onClose = {},
                 )
             }
         }
 
         composeRule.onNodeWithText("Open episode page", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `go to podcast is last and clicks through`() {
+        var openedPodcast = false
+        composeRule.setContent {
+            MaterialTheme {
+                NowPlayingMoreContent(
+                    episode = episode(),
+                    onMarkPlayed = {},
+                    onShare = {},
+                    onOpenPage = {},
+                    onOpenPodcast = { openedPodcast = true },
+                    onClose = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("4 Go to podcast").assertIsDisplayed()
+        composeRule.onNodeWithText("4 Go to podcast").performClick()
+
+        assertTrue(openedPodcast)
     }
 }
