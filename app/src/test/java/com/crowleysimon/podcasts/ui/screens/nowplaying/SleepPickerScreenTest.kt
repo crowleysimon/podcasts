@@ -1,6 +1,13 @@
 package com.crowleysimon.podcasts.ui.screens.nowplaying
 
 import android.content.Context
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.lifecycle.viewModelScope
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -22,6 +29,7 @@ import com.crowleysimon.podcasts.playback.PlayerState
 import com.crowleysimon.podcasts.playback.SleepTimerPreset
 import com.crowleysimon.podcasts.settings.SettingsStore
 import com.crowleysimon.podcasts.testing.drainMainLooperUntil
+import com.crowleysimon.podcasts.testing.pressDownUntilRowDisplayed
 import com.crowleysimon.podcasts.testing.testSettingsStore
 import java.time.Clock
 import java.time.Instant
@@ -41,7 +49,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import com.crowleysimon.podcasts.testing.robots.SleepPickerScreenRobot
 
 /**
  * SleepPickerScreen had no render test — SleepOptionsTest covers the option
@@ -51,7 +58,7 @@ import com.crowleysimon.podcasts.testing.robots.SleepPickerScreenRobot
 @RunWith(RobolectricTestRunner::class)
 class SleepPickerScreenTest {
     @get:Rule
-    val robot = SleepPickerScreenRobot()
+    val composeRule = createComposeRule()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private lateinit var context: Context
@@ -180,10 +187,10 @@ class SleepPickerScreenTest {
             connection = connection,
             settings = settings,
         ).also { viewModels += it }
-        robot.setContent {
+        composeRule.setContent {
             SleepPickerScreen(onClose = { closed++ }, viewModel = viewModel)
         }
-        robot.assertTextDisplayed(str(R.string.title_sleep_timer))
+        composeRule.onNodeWithText(str(R.string.title_sleep_timer)).assertIsDisplayed()
     }
 
     private fun str(id: Int, vararg args: Any): String =
@@ -197,11 +204,12 @@ class SleepPickerScreenTest {
         showScreen()
 
         listOf("5 min", "10 min", "15 min", "30 min", "45 min", "60 min", "End of episode")
-            .forEach { label -> robot.pressDownUntilRowDisplayed(label) }
-        robot.pressDownUntilRowDisplayed("Off")
-        robot.assertDescribedTextDisplayed("Off", str(R.string.cd_selected))
+            .forEach { label -> composeRule.pressDownUntilRowDisplayed(label) }
+        composeRule.pressDownUntilRowDisplayed("Off")
+        composeRule.onNode(hasText("Off") and hasContentDescription(str(R.string.cd_selected)))
+            .assertIsDisplayed()
         // Chapter presets need chapters to be meaningful.
-        robot.assertTextAbsent("In 1 chapter")
+        composeRule.onNodeWithText("In 1 chapter").assertDoesNotExist()
     }
 
     @Test
@@ -210,7 +218,7 @@ class SleepPickerScreenTest {
         showScreen()
 
         listOf("In 1 chapter", "In 3 chapters", "In 5 chapters")
-            .forEach { label -> robot.pressDownUntilRowDisplayed(label) }
+            .forEach { label -> composeRule.pressDownUntilRowDisplayed(label) }
     }
 
     @Test
@@ -218,9 +226,11 @@ class SleepPickerScreenTest {
         seedEpisode(withChapters = false)
         showScreen(preset = SleepTimerPreset.THIRTY, remainingMs = 120_000)
 
-        robot.assertTextDisplayed(str(R.string.sleep_current, "30 min"), substring = true)
-        robot.pressDownUntilRowDisplayed("30 min")
-        robot.assertDescribedTextDisplayed("30 min", str(R.string.cd_selected))
+        composeRule.onNodeWithText(str(R.string.sleep_current, "30 min"), substring = true)
+            .assertIsDisplayed()
+        composeRule.pressDownUntilRowDisplayed("30 min")
+        composeRule.onNode(hasText("30 min") and hasContentDescription(str(R.string.cd_selected)))
+            .assertIsDisplayed()
     }
 
     @Test
@@ -228,8 +238,8 @@ class SleepPickerScreenTest {
         seedEpisode(withChapters = false)
         showScreen(preset = SleepTimerPreset.THIRTY, remainingMs = 60_000)
 
-        robot.pressDownUntilRowDisplayed(str(R.string.sleep_extend_one))
-        robot.pressDownUntilRowDisplayed(str(R.string.sleep_extend_five))
+        composeRule.pressDownUntilRowDisplayed(str(R.string.sleep_extend_one))
+        composeRule.pressDownUntilRowDisplayed(str(R.string.sleep_extend_five))
     }
 
     @Test
@@ -237,7 +247,7 @@ class SleepPickerScreenTest {
         seedEpisode(withChapters = false)
         showScreen()
 
-        robot.clickText("15 min")
+        composeRule.onNodeWithText("15 min").performClick()
 
         assertEquals(1, closed)
     }
@@ -247,8 +257,8 @@ class SleepPickerScreenTest {
         seedEpisode(withChapters = false)
         showScreen()
 
-        robot.assertTagAbsent("hint-bar")
-        robot.assertTextAbsent(str(R.string.hint_close))
+        composeRule.onNodeWithTag("hint-bar").assertDoesNotExist()
+        composeRule.onNodeWithText(str(R.string.hint_close)).assertDoesNotExist()
     }
 
     private companion object {

@@ -1,10 +1,14 @@
 package com.crowleysimon.podcasts
 
 import android.view.KeyEvent
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import com.crowleysimon.podcasts.data.EpisodeEntity
 import com.crowleysimon.podcasts.data.PodcastRepository
 import com.crowleysimon.podcasts.data.PodcastsDatabase
-import com.crowleysimon.podcasts.testing.dispatchKey
+import com.crowleysimon.podcasts.testing.robots.PodcastsAppRobot
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
@@ -17,7 +21,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import com.crowleysimon.podcasts.testing.robots.FocusMemoryAndWrapFlowRobot
 
 /**
  * The family focus contracts beyond Home: list wrap at the ends (FC-1) and the
@@ -31,7 +34,9 @@ class FocusMemoryAndWrapFlowTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val robot = FocusMemoryAndWrapFlowRobot()
+    val app = PodcastsAppRobot()
+
+    private val composeRule get() = app.composeRule
 
     @Inject
     lateinit var podcasts: PodcastRepository
@@ -96,22 +101,21 @@ class FocusMemoryAndWrapFlowTest {
     }
 
     private fun press(keyCode: Int) {
-        robot.runOnActivity { dispatchKey(keyCode) }
-        robot.waitForIdle()
+        app.pressKey(keyCode)
+        app.waitForIdle()
     }
 
     private fun openMore() {
-        robot.awaitExactText("Podcasts", timeoutMillis = 5_000)
-        press(KeyEvent.KEYCODE_STAR)
-        robot.awaitExactText("1 Refresh now", timeoutMillis = 5_000)
+        app.home.awaitLoaded()
+        app.openMore()
     }
 
     private fun openShow() {
         openMore()
         press(KeyEvent.KEYCODE_3)
-        robot.awaitExactText(SHOW_TITLE, timeoutMillis = 5_000)
-        robot.clickText(SHOW_TITLE)
-        robot.awaitExactText("Filter: All", timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText(SHOW_TITLE), timeoutMillis = 5_000)
+        composeRule.onNodeWithText(SHOW_TITLE).performClick()
+        app.show.awaitShown()
     }
 
     // ------------------------------------------------------------- FC-1: wrap
@@ -125,8 +129,8 @@ class FocusMemoryAndWrapFlowTest {
 
         // The last More row is Search; without wrap the OK would have run
         // Refresh now instead and stayed on More.
-        robot.awaitExactText("Search: ", substring = true, timeoutMillis = 5_000)
-        robot.assertTextAbsent("1 Refresh now")
+        composeRule.waitUntilExactlyOneExists(hasText("Search: ", substring = true), timeoutMillis = 5_000)
+        composeRule.onNodeWithText("1 Refresh now").assertDoesNotExist()
     }
 
     // ----------------------------------------------------- FC-11: focus memory
@@ -134,23 +138,23 @@ class FocusMemoryAndWrapFlowTest {
     @Test
     fun theShowScreenRestoresTheSelectedEpisodeAfterBack() {
         openShow()
-        robot.assertTextDisplayed(LATER_TITLE)
+        composeRule.onNodeWithText(LATER_TITLE).assertIsDisplayed()
 
         // Move to the second episode (older, so second on the newest-first list).
         press(KeyEvent.KEYCODE_DPAD_DOWN)
         press(KeyEvent.KEYCODE_BACK)
-        robot.awaitExactText(SHOW_TITLE, timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText(SHOW_TITLE), timeoutMillis = 5_000)
 
-        robot.clickText(SHOW_TITLE)
-        robot.awaitExactText("Filter: All", timeoutMillis = 5_000)
+        composeRule.onNodeWithText(SHOW_TITLE).performClick()
+        composeRule.waitUntilExactlyOneExists(hasText("Filter: All"), timeoutMillis = 5_000)
 
         press(KeyEvent.KEYCODE_DPAD_CENTER)
-        robot.awaitExactText(EARLIER_TITLE, timeoutMillis = 5_000)
-        robot.assertTextDisplayed(EARLIER_TITLE)
-        robot.assertTextDisplayed("1 Play/Resume")
+        composeRule.waitUntilExactlyOneExists(hasText(EARLIER_TITLE), timeoutMillis = 5_000)
+        composeRule.onNodeWithText(EARLIER_TITLE).assertIsDisplayed()
+        composeRule.onNodeWithText("1 Play/Resume").assertIsDisplayed()
         assertTrue(
             "the restored selection must be the second episode, not the first",
-            runCatching { robot.assertTextAbsent(LATER_TITLE) }.isSuccess,
+            runCatching { composeRule.onNodeWithText(LATER_TITLE).assertDoesNotExist() }.isSuccess,
         )
     }
 

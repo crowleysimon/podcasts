@@ -1,18 +1,21 @@
 package com.crowleysimon.podcasts.ui.components
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import com.crowleysimon.podcasts.data.QueueListItem
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import com.crowleysimon.podcasts.testing.robots.QueueNowPlayingRowRobot
 
 @RunWith(RobolectricTestRunner::class)
 class QueueNowPlayingRowTest {
     @get:Rule
-    val robot = QueueNowPlayingRowRobot()
+    val composeRule = createComposeRule()
 
     private fun item() = QueueListItem(
         queueId = "q1",
@@ -33,7 +36,7 @@ class QueueNowPlayingRowTest {
 
     @Test
     fun `shows the show name and elapsed playback position`() {
-        robot.setContent {
+        composeRule.setContent {
             MaterialTheme {
                 QueueNowPlayingRow(
                     item = item(),
@@ -44,14 +47,14 @@ class QueueNowPlayingRowTest {
             }
         }
 
-        robot.assertTextDisplayed("Now playing: Episode")
-        robot.assertTextDisplayed("Show · 1:30")
+        composeRule.onNodeWithText("Now playing: Episode").assertIsDisplayed()
+        composeRule.onNodeWithText("Show · 1:30").assertIsDisplayed()
     }
 
     @Test
     fun `click opens now playing`() {
         var clicked = false
-        robot.setContent {
+        composeRule.setContent {
             MaterialTheme {
                 QueueNowPlayingRow(
                     item = item(),
@@ -62,7 +65,7 @@ class QueueNowPlayingRowTest {
             }
         }
 
-        robot.clickText("Now playing: Episode")
+        composeRule.onNodeWithText("Now playing: Episode").performClick()
 
         assertTrue(clicked)
     }

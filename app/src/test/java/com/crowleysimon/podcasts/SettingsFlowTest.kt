@@ -1,8 +1,9 @@
 package com.crowleysimon.podcasts
 
 import android.content.Context
-import android.view.KeyEvent
-import com.crowleysimon.podcasts.testing.robots.RobotKey
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithText
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.NetworkType
 import androidx.work.WorkInfo
@@ -14,7 +15,7 @@ import com.crowleysimon.podcasts.data.PodcastsDatabase
 import com.crowleysimon.podcasts.di.TestProductionBindings
 import com.crowleysimon.podcasts.settings.SettingsStore
 import com.crowleysimon.podcasts.testing.RealSchedulerTestApp_Application
-import com.crowleysimon.podcasts.testing.dispatchKey
+import com.crowleysimon.podcasts.testing.robots.PodcastsAppRobot
 import com.crowleysimon.podcasts.work.WorkManagerRefreshScheduler
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
@@ -30,7 +31,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import com.crowleysimon.podcasts.testing.robots.SettingsFlowRobot
 
 /**
  * Every Settings row's persist→effect chain through the real screen, the real
@@ -55,7 +55,9 @@ class SettingsFlowTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val robot = SettingsFlowRobot()
+    val app = PodcastsAppRobot()
+
+    private val composeRule get() = app.composeRule
 
     @Inject
     lateinit var settings: SettingsStore
@@ -83,31 +85,22 @@ class SettingsFlowTest {
     }
 
     private fun openSettings() {
-        robot.awaitExactText("Podcasts", timeoutMillis = 5_000)
-        robot.dispatchKey(KeyEvent.KEYCODE_STAR)
-        robot.awaitExactText("8 Settings", substring = true, timeoutMillis = 5_000)
-        robot.runOnActivity { dispatchKey(KeyEvent.KEYCODE_8) }
-        robot.awaitExactText("Theme: ", substring = true, timeoutMillis = 5_000)
+        app.home.awaitLoaded()
+        app.moreMenu.openSettingsByKey()
     }
 
     private fun down(times: Int) {
-        repeat(times) { robot.pressDirectionDown() }
+        repeat(times) { app.dpadDown() }
     }
 
-    private fun up() {
-        robot.pressDirectionUp()
-    }
+    private fun up() = app.dpadUp()
 
-    private fun right() {
-        robot.pressDirectionRight()
-    }
+    private fun right() = app.dpadRight()
 
-    private fun center() {
-        robot.pressDirectionCenter()
-    }
+    private fun center() = app.dpadCenter()
 
     private fun awaitText(text: String, substring: Boolean = false) {
-        robot.awaitExactText(text, substring = substring, timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText(text, substring = substring), timeoutMillis = 5_000)
     }
 
     private fun periodicWork(): WorkInfo? =
@@ -117,7 +110,7 @@ class SettingsFlowTest {
             .firstOrNull()
 
     private fun awaitPeriodic(check: (WorkInfo?) -> Boolean) {
-        robot.waitUntil(timeoutMillis = 10_000) { check(periodicWork()) }
+        composeRule.waitUntil(timeoutMillis = 10_000) { check(periodicWork()) }
     }
 
     // ------------------------------------------------------------ SE-4 / SE-5
@@ -157,9 +150,10 @@ class SettingsFlowTest {
         // The blocked row is inserted at the top of the list; walk back up to it
         // (the list is scrolled to the selected Notifications row).
         repeat(4) { up() }
-        robot.waitUntil(timeoutMillis = 5_000) {
+        composeRule.waitUntil(timeoutMillis = 5_000) {
             runCatching {
-                robot.assertTextDisplayed("Notifications are off in system settings — OK to open")
+                composeRule.onNodeWithText("Notifications are off in system settings — OK to open")
+                    .assertIsDisplayed()
             }.isSuccess
         }
     }
@@ -259,7 +253,7 @@ class SettingsFlowTest {
         center()
 
         awaitText("Cache cleared")
-        robot.assertTextDisplayed("Cache cleared")
+        composeRule.onNodeWithText("Cache cleared").assertIsDisplayed()
     }
 
     @Test

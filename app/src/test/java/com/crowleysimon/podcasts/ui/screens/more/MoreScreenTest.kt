@@ -2,7 +2,14 @@ package com.crowleysimon.podcasts.ui.screens.more
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Modifier
-import com.crowleysimon.podcasts.testing.robots.RobotKey
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
 import com.crowleysimon.podcasts.feed.OpmlFeed
 import com.crowleysimon.podcasts.ui.components.MoreAction
 import com.crowleysimon.podcasts.ui.components.MoreActionList
@@ -11,12 +18,11 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import com.crowleysimon.podcasts.testing.robots.MoreScreenRobot
 
 @RunWith(RobolectricTestRunner::class)
 class MoreScreenTest {
     @get:Rule
-    val robot = MoreScreenRobot()
+    val composeRule = createComposeRule()
 
     @Test
     fun `failed rows render and retry on click`() {
@@ -27,7 +33,7 @@ class MoreScreenTest {
         val retried = mutableListOf<OpmlFeed>()
         val actions = failedFeedActions(feeds, "Failed: %1\$s — OK to retry") { retried += it }
 
-        robot.setContent {
+        composeRule.setContent {
             MaterialTheme {
                 MoreActionList(
                     actions = actions,
@@ -38,10 +44,10 @@ class MoreScreenTest {
             }
         }
 
-        robot.assertTextDisplayed("1 Failed: Feed A — OK to retry")
-        robot.assertTextDisplayed("2 Failed: Feed B — OK to retry")
+        composeRule.onNodeWithText("1 Failed: Feed A — OK to retry").assertIsDisplayed()
+        composeRule.onNodeWithText("2 Failed: Feed B — OK to retry").assertIsDisplayed()
 
-        robot.clickText("2 Failed: Feed B — OK to retry")
+        composeRule.onNodeWithText("2 Failed: Feed B — OK to retry").performClick()
 
         assertEquals(listOf(feeds[1]), retried)
     }
@@ -55,7 +61,7 @@ class MoreScreenTest {
             MoreAction("subscriptions", "Subscriptions", { triggered += "subscriptions" }),
         )
 
-        robot.setContent {
+        composeRule.setContent {
             MaterialTheme {
                 MoreActionList(
                     actions = actions,
@@ -66,8 +72,8 @@ class MoreScreenTest {
             }
         }
 
-        robot.assertTextDisplayed("1 Refresh now")
-        robot.pressKey(RobotKey.Two)
+        composeRule.onNodeWithText("1 Refresh now").assertIsDisplayed()
+        composeRule.onRoot().performKeyInput { pressKey(Key.Two) }
 
         assertEquals(listOf("queue"), triggered)
     }

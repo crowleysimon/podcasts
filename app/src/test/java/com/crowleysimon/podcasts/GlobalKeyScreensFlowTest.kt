@@ -1,7 +1,13 @@
 package com.crowleysimon.podcasts
 
 import android.view.KeyEvent
-import com.crowleysimon.podcasts.testing.robots.RobotKey
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.printToString
 import com.crowleysimon.podcasts.data.DownloadState
 import com.crowleysimon.podcasts.data.EpisodeEntity
 import com.crowleysimon.podcasts.data.PodcastRepository
@@ -10,7 +16,7 @@ import com.crowleysimon.podcasts.data.QueueRepository
 import com.crowleysimon.podcasts.network.PodcastSearchClient
 import com.crowleysimon.podcasts.network.PodcastSearchResult
 import com.crowleysimon.podcasts.testing.FakePodcastSearchClient
-import com.crowleysimon.podcasts.testing.dispatchKey
+import com.crowleysimon.podcasts.testing.robots.PodcastsAppRobot
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
@@ -22,7 +28,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import com.crowleysimon.podcasts.testing.robots.GlobalKeyScreensFlowRobot
 
 /**
  * The global key map on the screens `KeyEventFlowTest` does not reach: `*`
@@ -42,7 +47,9 @@ class GlobalKeyScreensFlowTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val robot = GlobalKeyScreensFlowRobot()
+    val app = PodcastsAppRobot()
+
+    private val composeRule get() = app.composeRule
 
     @Inject
     lateinit var podcasts: PodcastRepository
@@ -121,39 +128,39 @@ class GlobalKeyScreensFlowTest {
     }
 
     private fun press(keyCode: Int) {
-        robot.runOnActivity { dispatchKey(keyCode) }
-        robot.waitForIdle()
+        app.pressKey(keyCode)
+        app.waitForIdle()
     }
 
-    private fun waitHome() {
-        robot.awaitExactText("Podcasts", timeoutMillis = 5_000)
-    }
+    private fun waitHome() = app.home.awaitLoaded()
 
     private fun openMore() {
         waitHome()
-        press(KeyEvent.KEYCODE_STAR)
-        robot.awaitExactText("1 Refresh now", timeoutMillis = 5_000)
+        app.openMore()
     }
 
     private fun openMoreRow(number: Int, label: String) {
         openMore()
-        robot.assertTextDisplayed("$number $label", substring = true)
+        composeRule.onNodeWithText("$number $label", substring = true).assertIsDisplayed()
         press(KeyEvent.KEYCODE_0 + number)
-        robot.awaitAbsentText("$number $label", substring = true, timeoutMillis = 5_000,)
+        composeRule.waitUntilDoesNotExist(
+            hasText("$number $label", substring = true),
+            timeoutMillis = 5_000,
+        )
     }
 
     private fun openEpisode() {
         waitHome()
-        robot.awaitExactText(EPISODE_TITLE, timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText(EPISODE_TITLE), timeoutMillis = 5_000)
         press(KeyEvent.KEYCODE_DPAD_CENTER)
-        robot.awaitExactText("1 Play/Resume", timeoutMillis = 5_000)
+        app.episode.awaitShown()
     }
 
     private fun openShow() {
         openMoreRow(3, "Subscriptions")
-        robot.awaitExactText(SHOW_TITLE, timeoutMillis = 5_000)
-        robot.clickText(SHOW_TITLE)
-        robot.awaitExactText("Filter: All", timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText(SHOW_TITLE), timeoutMillis = 5_000)
+        composeRule.onNodeWithText(SHOW_TITLE).performClick()
+        app.show.awaitShown()
     }
 
     /**
@@ -164,21 +171,21 @@ class GlobalKeyScreensFlowTest {
      */
     private fun openSettingsTailRow(ups: Int, destinationText: String) {
         openMoreRow(8, "Settings")
-        robot.awaitExactText("Theme: ", substring = true, timeoutMillis = 5_000)
-        repeat(ups) { robot.pressDirectionUp() }
-        robot.pressDirectionCenter()
-        robot.awaitExactText(destinationText, substring = true, timeoutMillis = 5_000)
+        app.settings.awaitShown()
+        repeat(ups) { app.dpadUp() }
+        app.dpadCenter()
+        composeRule.waitUntilExactlyOneExists(hasText(destinationText, substring = true), timeoutMillis = 5_000)
     }
 
     /** Types a query into Search, runs it and leaves focus on the results list. */
     private fun searchAndFocusResults(query: String) {
         openMoreRow(9, "Search")
-        robot.awaitExactTextInput(timeoutMillis = 5_000)
-        robot.typeIntoTextField(query)
+        composeRule.waitUntilExactlyOneExists(hasSetTextAction(), timeoutMillis = 5_000)
+        app.search.typeQuery(query)
         press(KeyEvent.KEYCODE_DPAD_CENTER)
-        val tree = runCatching { robot.rootSemanticsTree() }.getOrDefault("<none>")
+        val tree = runCatching { composeRule.onRoot().printToString() }.getOrDefault("<none>")
         val found = runCatching {
-            robot.waitUntil(timeoutMillis = 5_000) { anyNodeWith("IN YOUR SUBSCRIPTIONS") }
+            composeRule.waitUntil(timeoutMillis = 5_000) { anyNodeWith("IN YOUR SUBSCRIPTIONS") }
         }.isSuccess
         check(found) { "the search produced no local results for \"$query\"; tree=\n$tree" }
         // The field still owns focus (the local flow can emit after OK), so Down
@@ -188,7 +195,7 @@ class GlobalKeyScreensFlowTest {
 
     /** Whether any node with this text is in the tree, without throwing if none. */
     private fun anyNodeWith(text: String): Boolean = runCatching {
-        (robot.textCount(text) > 0)
+        composeRule.onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty()
     }.getOrDefault(false)
 
     /**
@@ -198,7 +205,7 @@ class GlobalKeyScreensFlowTest {
      */
     private fun settle() {
         Thread.sleep(300)
-        robot.waitForIdle()
+        composeRule.waitForIdle()
     }
 
     // ------------------------------------------------------------ GK-13: `*` inert
@@ -210,8 +217,8 @@ class GlobalKeyScreensFlowTest {
         press(KeyEvent.KEYCODE_STAR)
         settle()
 
-        robot.assertTextDisplayed("1 Refresh now")
-        robot.assertTextAbsent("Now Playing")
+        composeRule.onNodeWithText("1 Refresh now").assertIsDisplayed()
+        composeRule.onNodeWithText("Now Playing").assertDoesNotExist()
     }
 
     @Test
@@ -221,8 +228,8 @@ class GlobalKeyScreensFlowTest {
         press(KeyEvent.KEYCODE_STAR)
         settle()
 
-        robot.assertTextDisplayed("No listening yet", substring = true)
-        robot.assertTextAbsent("Now Playing")
+        composeRule.onNodeWithText("No listening yet", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Now Playing").assertDoesNotExist()
     }
 
     @Test
@@ -232,8 +239,8 @@ class GlobalKeyScreensFlowTest {
         press(KeyEvent.KEYCODE_STAR)
         settle()
 
-        robot.assertTextDisplayed("Open source licences")
-        robot.assertTextAbsent("Now Playing")
+        composeRule.onNodeWithText("Open source licences").assertIsDisplayed()
+        composeRule.onNodeWithText("Now Playing").assertDoesNotExist()
     }
 
     @Test
@@ -243,37 +250,37 @@ class GlobalKeyScreensFlowTest {
         press(KeyEvent.KEYCODE_STAR)
         settle()
 
-        robot.assertTextDisplayed("Search: ", substring = true)
-        robot.assertTextAbsent("1 Refresh now")
+        composeRule.onNodeWithText("Search: ", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("1 Refresh now").assertDoesNotExist()
     }
 
     @Test
     fun starOnPreviewDoesNotOpenAnything() {
         openMoreRow(9, "Search")
-        robot.awaitExactTextInput(timeoutMillis = 5_000)
-        robot.typeIntoTextField("preview")
+        composeRule.waitUntilExactlyOneExists(hasSetTextAction(), timeoutMillis = 5_000)
+        app.search.typeQuery("preview")
         press(KeyEvent.KEYCODE_DPAD_CENTER)
-        robot.awaitExactText(PREVIEW_TITLE, timeoutMillis = 5_000)
-        robot.clickText(PREVIEW_TITLE)
-        robot.awaitExactText("1 Subscribe", timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText(PREVIEW_TITLE), timeoutMillis = 5_000)
+        composeRule.onNodeWithText(PREVIEW_TITLE).performClick()
+        composeRule.waitUntilExactlyOneExists(hasText("1 Subscribe"), timeoutMillis = 5_000)
 
         press(KeyEvent.KEYCODE_STAR)
         settle()
 
-        robot.assertTextDisplayed("1 Subscribe")
-        robot.assertTextAbsent("Now Playing")
+        composeRule.onNodeWithText("1 Subscribe").assertIsDisplayed()
+        composeRule.onNodeWithText("Now Playing").assertDoesNotExist()
     }
 
     @Test
     fun starOnAddUrlDoesNotOpenAnything() {
         openMoreRow(5, "Add by URL")
-        robot.awaitExactText("URL: ", substring = true, timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("URL: ", substring = true), timeoutMillis = 5_000)
 
         press(KeyEvent.KEYCODE_STAR)
         settle()
 
-        robot.assertTextDisplayed("URL: ", substring = true)
-        robot.assertTextAbsent("Now Playing")
+        composeRule.onNodeWithText("URL: ", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Now Playing").assertDoesNotExist()
     }
 
     // ------------------------------------------------------------ GK-14: `#` toggle
@@ -283,10 +290,10 @@ class GlobalKeyScreensFlowTest {
         openMore()
 
         press(KeyEvent.KEYCODE_POUND)
-        robot.awaitExactText("Now Playing", timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("Now Playing"), timeoutMillis = 5_000)
 
         press(KeyEvent.KEYCODE_POUND)
-        robot.awaitExactText("1 Refresh now", timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("1 Refresh now"), timeoutMillis = 5_000)
     }
 
     @Test
@@ -294,10 +301,10 @@ class GlobalKeyScreensFlowTest {
         openShow()
 
         press(KeyEvent.KEYCODE_POUND)
-        robot.awaitExactText("Now Playing", timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("Now Playing"), timeoutMillis = 5_000)
 
         press(KeyEvent.KEYCODE_POUND)
-        robot.awaitExactText("Filter: All", timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("Filter: All"), timeoutMillis = 5_000)
     }
 
     @Test
@@ -305,46 +312,46 @@ class GlobalKeyScreensFlowTest {
         openEpisode()
 
         press(KeyEvent.KEYCODE_POUND)
-        robot.awaitExactText("Now Playing", timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("Now Playing"), timeoutMillis = 5_000)
 
         press(KeyEvent.KEYCODE_POUND)
-        robot.awaitExactText("1 Play/Resume", timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("1 Play/Resume"), timeoutMillis = 5_000)
     }
 
     @Test
     fun poundOpensAndClosesThePlayerFromQueue() {
         openMoreRow(2, "Queue")
-        robot.awaitExactText("Clear queue", timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("Clear queue"), timeoutMillis = 5_000)
 
         press(KeyEvent.KEYCODE_POUND)
-        robot.awaitExactText("Now Playing", timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("Now Playing"), timeoutMillis = 5_000)
 
         press(KeyEvent.KEYCODE_POUND)
-        robot.awaitExactText("Clear queue", timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("Clear queue"), timeoutMillis = 5_000)
     }
 
     @Test
     fun poundOpensAndClosesThePlayerFromDownloads() {
         openMoreRow(4, "Downloads")
-        robot.awaitExactText("Storage:", substring = true, timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("Storage:", substring = true), timeoutMillis = 5_000)
 
         press(KeyEvent.KEYCODE_POUND)
-        robot.awaitExactText("Now Playing", timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("Now Playing"), timeoutMillis = 5_000)
 
         press(KeyEvent.KEYCODE_POUND)
-        robot.awaitExactText("Storage:", substring = true, timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("Storage:", substring = true), timeoutMillis = 5_000)
     }
 
     @Test
     fun poundOpensAndClosesThePlayerFromSubscriptions() {
         openMoreRow(3, "Subscriptions")
-        robot.awaitExactText(SHOW_TITLE, timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText(SHOW_TITLE), timeoutMillis = 5_000)
 
         press(KeyEvent.KEYCODE_POUND)
-        robot.awaitExactText("Now Playing", timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("Now Playing"), timeoutMillis = 5_000)
 
         press(KeyEvent.KEYCODE_POUND)
-        robot.awaitExactText(SHOW_TITLE, timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText(SHOW_TITLE), timeoutMillis = 5_000)
     }
 
     @Test
@@ -352,22 +359,22 @@ class GlobalKeyScreensFlowTest {
         searchAndFocusResults("global")
 
         press(KeyEvent.KEYCODE_POUND)
-        robot.awaitExactText("Now Playing", timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("Now Playing"), timeoutMillis = 5_000)
 
         press(KeyEvent.KEYCODE_POUND)
-        robot.awaitExactText("Search: ", substring = true, timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("Search: ", substring = true), timeoutMillis = 5_000)
     }
 
     @Test
     fun poundOpensAndClosesThePlayerFromSettings() {
         openMoreRow(8, "Settings")
-        robot.awaitExactText("Theme: ", substring = true, timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("Theme: ", substring = true), timeoutMillis = 5_000)
 
         press(KeyEvent.KEYCODE_POUND)
-        robot.awaitExactText("Now Playing", timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("Now Playing"), timeoutMillis = 5_000)
 
         press(KeyEvent.KEYCODE_POUND)
-        robot.awaitExactText("Theme: ", substring = true, timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("Theme: ", substring = true), timeoutMillis = 5_000)
     }
 
     private companion object {

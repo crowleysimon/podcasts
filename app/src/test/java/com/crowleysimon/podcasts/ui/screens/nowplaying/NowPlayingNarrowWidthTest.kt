@@ -1,8 +1,14 @@
 package com.crowleysimon.podcasts.ui.screens.nowplaying
 
 import android.content.Context
-import androidx.compose.ui.unit.height
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.crowleysimon.podcasts.data.ChapterRepository
@@ -42,7 +48,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import com.crowleysimon.podcasts.testing.robots.NowPlayingNarrowWidthRobot
 
 /**
  * The Now Playing header at the narrow end of the supported range. At 200dp
@@ -58,7 +63,7 @@ import com.crowleysimon.podcasts.testing.robots.NowPlayingNarrowWidthRobot
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class NowPlayingNarrowWidthTest {
     @get:Rule
-    val robot = NowPlayingNarrowWidthRobot()
+    val composeRule = createComposeRule()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private lateinit var context: Context
@@ -174,11 +179,11 @@ class NowPlayingNarrowWidthTest {
             connection = connection,
             settings = settings,
         )
-        robot.setContent {
+        composeRule.setContent {
             NowPlayingScreen(navigator = navigator, controller = controller, viewModel = viewModel)
         }
-        robot.waitUntil(timeoutMillis = 5_000) {
-            robot.textCount(EPISODE_TITLE) == 1
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodes(hasText(EPISODE_TITLE)).fetchSemanticsNodes().size == 1
         }
     }
 
@@ -186,7 +191,9 @@ class NowPlayingNarrowWidthTest {
     fun `the header artwork shrinks to 64dp at 200dp`() {
         showScreen()
 
-        val artwork = robot.tagBounds("now-playing-artwork", useUnmergedTree = true)
+        val artwork = composeRule
+            .onNodeWithTag("now-playing-artwork", useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
 
         assertTrue("artwork was ${artwork.width} wide at 200dp", artwork.width <= 64.dp)
         assertTrue("artwork was ${artwork.height} tall at 200dp", artwork.height <= 64.dp)
@@ -196,7 +203,9 @@ class NowPlayingNarrowWidthTest {
     fun `the two-line title keeps at least 88dp at 200dp`() {
         showScreen()
 
-        val title = robot.textBounds(EPISODE_TITLE)
+        val title = composeRule
+            .onNodeWithText(EPISODE_TITLE)
+            .getUnclippedBoundsInRoot()
 
         // 200 - 2*16 row padding - 64 artwork - 12 column gap = 92dp. The
         // fixed 96dp artwork this replaces left the title only ~60dp, about
@@ -209,7 +218,9 @@ class NowPlayingNarrowWidthTest {
     fun `a 385dp header keeps the 96dp artwork`() {
         showScreen()
 
-        val artwork = robot.tagBounds("now-playing-artwork", useUnmergedTree = true)
+        val artwork = composeRule
+            .onNodeWithTag("now-playing-artwork", useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
 
         assertEquals(96f, artwork.width.value, 1f)
         assertEquals(96f, artwork.height.value, 1f)

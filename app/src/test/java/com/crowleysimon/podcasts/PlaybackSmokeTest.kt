@@ -2,6 +2,12 @@ package com.crowleysimon.podcasts
 
 import android.content.Context
 import android.view.KeyEvent
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.test.core.app.ApplicationProvider
@@ -15,7 +21,7 @@ import com.crowleysimon.podcasts.playback.PlaybackCoordinator
 import com.crowleysimon.podcasts.playback.SleepTimerPreset
 import com.crowleysimon.podcasts.playback.library.PodcastLibrary
 import com.crowleysimon.podcasts.testing.PlaybackServiceRule
-import com.crowleysimon.podcasts.testing.dispatchKey
+import com.crowleysimon.podcasts.testing.robots.PodcastsAppRobot
 import com.crowleysimon.podcasts.testing.testMp3CodecConfig
 import com.crowleysimon.podcasts.testing.writeSilenceWav
 import dagger.hilt.android.testing.HiltAndroidRule
@@ -38,7 +44,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import com.crowleysimon.podcasts.testing.robots.PlaybackSmokeRobot
 
 @HiltAndroidTest
 @RunWith(RobolectricTestRunner::class)
@@ -54,7 +59,9 @@ class PlaybackSmokeTest {
     val codecs = testMp3CodecConfig()
 
     @get:Rule(order = 3)
-    val robot = PlaybackSmokeRobot()
+    val app = PodcastsAppRobot()
+
+    private val composeRule get() = app.composeRule
 
     @Inject
     lateinit var podcasts: PodcastRepository
@@ -155,7 +162,7 @@ class PlaybackSmokeTest {
             },
         ) { "the episode did not start playing" }
 
-        robot.runOnActivity { dispatchKey(KeyEvent.KEYCODE_CALL) }
+        app.pressKey(KeyEvent.KEYCODE_CALL)
         check(
             playbackRule.pumpUntil(timeoutMs = 5_000) { !connection.state.value.isPlaying },
         ) { "the call key did not pause playback" }
@@ -191,7 +198,7 @@ class PlaybackSmokeTest {
             },
         ) { "the episode did not start playing" }
 
-        robot.runOnActivity { dispatchKey(KeyEvent.KEYCODE_CALL) }
+        app.pressKey(KeyEvent.KEYCODE_CALL)
         check(
             playbackRule.pumpUntil(timeoutMs = 5_000) { !connection.state.value.isPlaying },
         ) { "the call key did not pause playback" }
@@ -224,7 +231,7 @@ class PlaybackSmokeTest {
             },
         ) { "playback did not pass the 500 ms mark" }
 
-        robot.runOnActivity { dispatchKey(KeyEvent.KEYCODE_CALL) }
+        app.pressKey(KeyEvent.KEYCODE_CALL)
         check(
             playbackRule.pumpUntil(timeoutMs = 5_000) { !connection.state.value.isPlaying },
         ) { "the call key did not pause playback" }
@@ -269,15 +276,15 @@ class PlaybackSmokeTest {
         // Positive control: Home shows the mini-player for this episode, so its
         // absence on Search below is a real screen difference rather than "the
         // host never renders in this harness".
-        robot.awaitExactTag("mini-player-row", timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasTestTag("mini-player-row"), timeoutMillis = 5_000)
 
-        robot.dispatchKey(KeyEvent.KEYCODE_STAR)
-        robot.awaitExactText("9 Search", timeoutMillis = 5_000)
-        robot.clickText("9 Search")
-        robot.awaitExactText("Search: ", timeoutMillis = 5_000)
+        app.pressKey(KeyEvent.KEYCODE_STAR)
+        composeRule.waitUntilExactlyOneExists(hasText("9 Search"), timeoutMillis = 5_000)
+        composeRule.onNodeWithText("9 Search").performClick()
+        composeRule.waitUntilExactlyOneExists(hasText("Search: "), timeoutMillis = 5_000)
 
-        robot.assertTagAbsent("mini-player-row")
-        robot.assertTextAbsent(EPISODE_TITLE)
+        composeRule.onNodeWithTag("mini-player-row").assertDoesNotExist()
+        composeRule.onNodeWithText(EPISODE_TITLE).assertDoesNotExist()
     }
 
     @Test
@@ -289,14 +296,14 @@ class PlaybackSmokeTest {
             },
         ) { "the episode did not start playing" }
 
-        robot.dispatchKey(KeyEvent.KEYCODE_POUND)
-        robot.awaitExactText("Now Playing", timeoutMillis = 5_000)
-        robot.assertTextDisplayed("Now Playing")
+        app.pressKey(KeyEvent.KEYCODE_POUND)
+        composeRule.waitUntilExactlyOneExists(hasText("Now Playing"), timeoutMillis = 5_000)
+        composeRule.onNodeWithText("Now Playing").assertIsDisplayed()
 
-        robot.dispatchKey(KeyEvent.KEYCODE_POUND)
-        robot.awaitAbsentText("Now Playing", timeoutMillis = 5_000)
-        robot.awaitExactText("Podcasts", timeoutMillis = 5_000)
-        robot.assertTextDisplayed("Podcasts")
+        app.pressKey(KeyEvent.KEYCODE_POUND)
+        composeRule.waitUntilDoesNotExist(hasText("Now Playing"), timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("Podcasts"), timeoutMillis = 5_000)
+        composeRule.onNodeWithText("Podcasts").assertIsDisplayed()
     }
 
     @Test
@@ -793,9 +800,9 @@ class PlaybackSmokeTest {
         useLongTransportMedia()
         loadPausedEpisodeAt(20_000)
 
-        robot.dispatchKey(KeyEvent.KEYCODE_POUND)
-        robot.awaitExactTag("transport-back", timeoutMillis = 5_000)
-        robot.clickTag("transport-back")
+        app.pressKey(KeyEvent.KEYCODE_POUND)
+        composeRule.waitUntilExactlyOneExists(hasTestTag("transport-back"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("transport-back").performClick()
 
         check(
             playbackRule.pumpUntil(timeoutMs = 5_000) {
@@ -809,9 +816,9 @@ class PlaybackSmokeTest {
         useLongTransportMedia()
         loadPausedEpisodeAt(5_000)
 
-        robot.dispatchKey(KeyEvent.KEYCODE_POUND)
-        robot.awaitExactTag("transport-forward", timeoutMillis = 5_000)
-        robot.clickTag("transport-forward")
+        app.pressKey(KeyEvent.KEYCODE_POUND)
+        composeRule.waitUntilExactlyOneExists(hasTestTag("transport-forward"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("transport-forward").performClick()
 
         check(
             playbackRule.pumpUntil(timeoutMs = 5_000) {
@@ -825,9 +832,9 @@ class PlaybackSmokeTest {
         useLongTransportMedia()
         loadPausedEpisodeAt(1_000)
 
-        robot.dispatchKey(KeyEvent.KEYCODE_POUND)
-        robot.awaitExactTag("transport-toggle", timeoutMillis = 5_000)
-        robot.clickTag("transport-toggle")
+        app.pressKey(KeyEvent.KEYCODE_POUND)
+        composeRule.waitUntilExactlyOneExists(hasTestTag("transport-toggle"), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("transport-toggle").performClick()
 
         check(
             playbackRule.pumpUntil(timeoutMs = 5_000) { connection.state.value.isPlaying },

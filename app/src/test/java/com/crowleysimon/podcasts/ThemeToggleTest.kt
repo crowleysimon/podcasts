@@ -2,6 +2,11 @@ package com.crowleysimon.podcasts
 
 import android.app.UiModeManager
 import android.content.Context
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import com.crowleysimon.podcasts.settings.SettingsStore
 import dagger.hilt.android.testing.HiltAndroidRule
@@ -18,7 +23,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import com.crowleysimon.podcasts.testing.robots.ThemeToggleRobot
 
 @HiltAndroidTest
 @RunWith(RobolectricTestRunner::class)
@@ -28,7 +32,7 @@ class ThemeToggleTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val robot = ThemeToggleRobot()
+    val composeRule = createAndroidComposeRule<MainActivity>()
 
     @Inject
     lateinit var settings: SettingsStore
@@ -39,19 +43,20 @@ class ThemeToggleTest {
     }
 
     private fun themeLabel(): String {
-        return robot.themeLabel()
+        val node = composeRule.onNodeWithText("Theme: ", substring = true).fetchSemanticsNode()
+        return node.config[SemanticsProperties.Text].first().text
     }
 
     @Test
     fun themeSettingCycles() {
-        robot.awaitExactText("More", timeoutMillis = 5_000)
-        robot.clickText("More")
-        robot.clickText("8 Settings")
+        composeRule.waitUntilExactlyOneExists(hasText("More"), timeoutMillis = 5_000)
+        composeRule.onNodeWithText("More").performClick()
+        composeRule.onNodeWithText("8 Settings").performClick()
 
         val beforeMode = runBlocking { settings.themeMode.first() }
         val before = themeLabel()
-        robot.clickText(before)
-        robot.waitUntil(timeoutMillis = 5_000) { themeLabel() != before }
+        composeRule.onNodeWithText(before).performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) { themeLabel() != before }
 
         // A label change alone proves nothing: the row could relabel without the
         // setting being persisted or applied. Assert both the store and the

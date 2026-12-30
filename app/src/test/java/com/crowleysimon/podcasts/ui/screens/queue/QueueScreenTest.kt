@@ -2,7 +2,16 @@ package com.crowleysimon.podcasts.ui.screens.queue
 
 import android.content.Context
 import android.os.Bundle
-import com.crowleysimon.podcasts.testing.robots.RobotKey
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
 import androidx.lifecycle.viewModelScope
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -42,7 +51,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import com.crowleysimon.podcasts.testing.robots.QueueScreenRobot
 
 /**
  * QueueScreen had no render test. The row order, the now-playing row, the empty
@@ -51,7 +59,7 @@ import com.crowleysimon.podcasts.testing.robots.QueueScreenRobot
 @RunWith(RobolectricTestRunner::class)
 class QueueScreenTest {
     @get:Rule
-    val robot = QueueScreenRobot()
+    val composeRule = createComposeRule()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private lateinit var context: Context
@@ -161,10 +169,10 @@ class QueueScreenTest {
             coordinator = PlaybackCoordinator(connection, queue, episodes, settings),
             connection = connection,
         ).also { viewModels += it }
-        robot.setContent {
+        composeRule.setContent {
             QueueScreen(navigator = navigator, controller = controller, viewModel = viewModel)
         }
-        robot.assertTextDisplayed(str(R.string.title_queue))
+        composeRule.onNodeWithText(str(R.string.title_queue)).assertIsDisplayed()
         return connection
     }
 
@@ -177,9 +185,10 @@ class QueueScreenTest {
     fun `an empty queue says so instead of showing rows`() {
         showScreen()
 
-        robot.assertTextDisplayed(str(R.string.queue_empty))
-        robot.assertTextAbsent(str(R.string.queue_clear))
-        robot.assertTextDisplayed(plural(R.plurals.queue_episode_count, 0), substring = true)
+        composeRule.onNodeWithText(str(R.string.queue_empty)).assertIsDisplayed()
+        composeRule.onNodeWithText(str(R.string.queue_clear)).assertDoesNotExist()
+        composeRule.onNodeWithText(plural(R.plurals.queue_episode_count, 0), substring = true)
+            .assertIsDisplayed()
     }
 
     @Test
@@ -187,7 +196,8 @@ class QueueScreenTest {
         seedEpisodes("e1", "e2")
         showScreen()
 
-        robot.assertTextDisplayed(plural(R.plurals.queue_episode_count, 2), substring = true)
+        composeRule.onNodeWithText(plural(R.plurals.queue_episode_count, 2), substring = true)
+            .assertIsDisplayed()
     }
 
     @Test
@@ -195,11 +205,11 @@ class QueueScreenTest {
         seedEpisodes("e1", "e2", "e3")
         showScreen()
 
-        robot.awaitExactText("Episode e1", timeoutMillis = 5_000)
-        robot.assertTextDisplayed("Episode e1")
-        robot.assertTextDisplayed("Episode e2")
-        robot.assertTextDisplayed("Episode e3")
-        robot.assertTextDisplayed(str(R.string.queue_clear))
+        composeRule.waitUntilExactlyOneExists(hasText("Episode e1"), timeoutMillis = 5_000)
+        composeRule.onNodeWithText("Episode e1").assertIsDisplayed()
+        composeRule.onNodeWithText("Episode e2").assertIsDisplayed()
+        composeRule.onNodeWithText("Episode e3").assertIsDisplayed()
+        composeRule.onNodeWithText(str(R.string.queue_clear)).assertIsDisplayed()
     }
 
     @Test
@@ -207,27 +217,35 @@ class QueueScreenTest {
         seedEpisodes("e1", "e2")
         showScreen(playing = "e1", positionMs = 125_000)
 
-        robot.awaitExactText(str(R.string.queue_now_playing_row, "Episode e1"), timeoutMillis = 5_000,)
+        composeRule.waitUntilExactlyOneExists(
+            hasText(str(R.string.queue_now_playing_row, "Episode e1")),
+            timeoutMillis = 5_000,
+        )
         // The current episode is filtered out of the up-next rows, so its plain
         // title must not appear a second time below the now playing row.
         assertEquals(
             0,
-            robot.textCount("Episode e1"),
+            composeRule.onAllNodes(hasText("Episode e1")).fetchSemanticsNodes().size,
         )
         assertEquals(
             1,
-            robot.textCount(str(R.string.queue_now_playing_row, "Episode e1")),
+            composeRule.onAllNodes(
+                hasText(str(R.string.queue_now_playing_row, "Episode e1")),
+            ).fetchSemanticsNodes().size,
         )
-        robot.assertTextDisplayed("Episode e2")
+        composeRule.onNodeWithText("Episode e2").assertIsDisplayed()
     }
 
     @Test
     fun `OK on the now playing row opens the player`() {
         seedEpisodes("e1", "e2")
         showScreen(playing = "e1")
-        robot.awaitExactText(str(R.string.queue_now_playing_row, "Episode e1"), timeoutMillis = 5_000,)
+        composeRule.waitUntilExactlyOneExists(
+            hasText(str(R.string.queue_now_playing_row, "Episode e1")),
+            timeoutMillis = 5_000,
+        )
 
-        robot.clickText(str(R.string.queue_now_playing_row, "Episode e1"))
+        composeRule.onNodeWithText(str(R.string.queue_now_playing_row, "Episode e1")).performClick()
 
         assertEquals(Screen.NowPlaying, navigator.current)
     }
@@ -237,7 +255,7 @@ class QueueScreenTest {
         seedEpisodes("e1", "e2")
         showScreen()
 
-        robot.clickText(str(R.string.hint_more))
+        composeRule.onNodeWithText(str(R.string.hint_more)).performClick()
 
         // The first row is the first queued episode, so Star opens its options
         // rather than the whole-queue ones.
@@ -248,41 +266,44 @@ class QueueScreenTest {
     fun `clearing asks first and confirming empties the queue`() {
         seedEpisodes("e1", "e2")
         showScreen()
-        robot.awaitExactText("Episode e1", timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("Episode e1"), timeoutMillis = 5_000)
 
-        robot.clickText(str(R.string.queue_clear))
-        robot.assertTextDisplayed(str(R.string.queue_clear_message))
-        robot.clickText(str(R.string.queue_clear_confirm))
+        composeRule.onNodeWithText(str(R.string.queue_clear)).performClick()
+        composeRule.onNodeWithText(str(R.string.queue_clear_message)).assertIsDisplayed()
+        composeRule.onNodeWithText(str(R.string.queue_clear_confirm)).performClick()
 
-        robot.awaitExactText(str(R.string.queue_empty), timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText(str(R.string.queue_empty)), timeoutMillis = 5_000)
     }
 
     @Test
     fun `the hint bar is present`() {
         showScreen()
 
-        robot.assertTextDisplayed(str(R.string.hint_player))
-        robot.assertTextDisplayed(str(R.string.hint_more))
+        composeRule.onNodeWithText(str(R.string.hint_player)).assertIsDisplayed()
+        composeRule.onNodeWithText(str(R.string.hint_more)).assertIsDisplayed()
     }
 
     @Test
     fun okHintConfirmsFocusedRow() {
         seedEpisodes("e1", "e2")
         val connection = showScreen(playing = "e1")
-        robot.awaitExactText(str(R.string.queue_now_playing_row, "Episode e1"), timeoutMillis = 5_000,)
+        composeRule.waitUntilExactlyOneExists(
+            hasText(str(R.string.queue_now_playing_row, "Episode e1")),
+            timeoutMillis = 5_000,
+        )
 
-        robot.clickTag("hint-OK")
+        composeRule.onNodeWithTag("hint-OK").performClick()
         assertEquals(Screen.NowPlaying, navigator.current)
 
-        robot.pressDirectionDown()
-        robot.clickTag("hint-OK")
-        robot.waitUntil(timeoutMillis = 5_000) { connection.commands.isNotEmpty() }
+        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
+        composeRule.onNodeWithTag("hint-OK").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) { connection.commands.isNotEmpty() }
         val (action, args) = connection.commands.single()
         assertEquals(PlaybackService.ACTION_PLAY_EPISODE, action)
         assertEquals("e2", args.getString(PlaybackService.KEY_PLAY_EPISODE_ID))
 
-        robot.pressDirectionDown()
-        robot.clickTag("hint-OK")
-        robot.assertTextDisplayed(str(R.string.queue_clear_message))
+        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
+        composeRule.onNodeWithTag("hint-OK").performClick()
+        composeRule.onNodeWithText(str(R.string.queue_clear_message)).assertIsDisplayed()
     }
 }

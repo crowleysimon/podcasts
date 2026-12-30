@@ -1,6 +1,12 @@
 package com.crowleysimon.podcasts.ui.screens.links
 
 import android.content.Context
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.lifecycle.viewModelScope
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -38,7 +44,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import com.crowleysimon.podcasts.testing.robots.LinksScreenRobot
 
 /**
  * LinksScreen had no render test. The list is pulled out of the sanitised show
@@ -47,7 +52,7 @@ import com.crowleysimon.podcasts.testing.robots.LinksScreenRobot
 @RunWith(RobolectricTestRunner::class)
 class LinksScreenTest {
     @get:Rule
-    val robot = LinksScreenRobot()
+    val composeRule = createComposeRule()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private lateinit var context: Context
@@ -149,10 +154,10 @@ class LinksScreenTest {
             settings = settings,
             clock = clock,
         ).also { viewModels += it }
-        robot.setContent {
+        composeRule.setContent {
             LinksScreen(episodeId = EPISODE_ID, onBack = { closed++ }, viewModel = viewModel)
         }
-        robot.assertTextDisplayed(context.getString(R.string.title_links))
+        composeRule.onNodeWithText(context.getString(R.string.title_links)).assertIsDisplayed()
     }
 
     private fun plural(id: Int, count: Int) =
@@ -168,9 +173,11 @@ class LinksScreenTest {
 
         // The links are collected off the main thread, so the count is only
         // meaningful once the rows themselves are on screen.
-        robot.awaitExactText("First", timeoutMillis = 5_000)
-        robot.assertTextDisplayed(plural(R.plurals.links_found, 2),
-            substring = true,)
+        composeRule.waitUntilExactlyOneExists(hasText("First"), timeoutMillis = 5_000)
+        composeRule.onNodeWithText(
+            plural(R.plurals.links_found, 2),
+            substring = true,
+        ).assertIsDisplayed()
     }
 
     @Test
@@ -181,11 +188,11 @@ class LinksScreenTest {
         )
         showScreen()
 
-        robot.awaitExactText("First link", timeoutMillis = 5_000)
-        robot.assertTextDisplayed("First link")
-        robot.assertTextDisplayed("https://a.example/one")
-        robot.assertTextDisplayed("Second link")
-        robot.assertTextDisplayed("https://b.example/two")
+        composeRule.waitUntilExactlyOneExists(hasText("First link"), timeoutMillis = 5_000)
+        composeRule.onNodeWithText("First link").assertIsDisplayed()
+        composeRule.onNodeWithText("https://a.example/one").assertIsDisplayed()
+        composeRule.onNodeWithText("Second link").assertIsDisplayed()
+        composeRule.onNodeWithText("https://b.example/two").assertIsDisplayed()
     }
 
     @Test
@@ -193,7 +200,10 @@ class LinksScreenTest {
         seedEpisode("<p>No links here</p>")
         showScreen()
 
-        robot.awaitExactText(plural(R.plurals.links_found, 0), substring = true, timeoutMillis = 5_000,)
+        composeRule.waitUntilExactlyOneExists(
+            hasText(plural(R.plurals.links_found, 0), substring = true),
+            timeoutMillis = 5_000,
+        )
     }
 
     @Test
@@ -201,8 +211,8 @@ class LinksScreenTest {
         seedEpisode("<p><a href=\"https://a.example/one\">First</a></p>")
         showScreen()
 
-        robot.assertTagAbsent("hint-bar")
-        robot.assertTextAbsent(context.getString(R.string.hint_close))
+        composeRule.onNodeWithTag("hint-bar").assertDoesNotExist()
+        composeRule.onNodeWithText(context.getString(R.string.hint_close)).assertDoesNotExist()
     }
 
     private companion object {

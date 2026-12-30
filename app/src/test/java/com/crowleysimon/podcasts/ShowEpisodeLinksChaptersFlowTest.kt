@@ -3,6 +3,14 @@ package com.crowleysimon.podcasts
 import android.content.Context
 import android.content.Intent
 import android.view.KeyEvent
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelected
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import com.crowleysimon.podcasts.data.ChapterRepository
 import com.crowleysimon.podcasts.data.DownloadState
@@ -13,8 +21,8 @@ import com.crowleysimon.podcasts.data.PodcastsDatabase
 import com.crowleysimon.podcasts.feed.ChapterRefresher
 import com.crowleysimon.podcasts.playback.PlaybackConnection
 import com.crowleysimon.podcasts.testing.PlaybackServiceRule
-import com.crowleysimon.podcasts.testing.dispatchKey
 import com.crowleysimon.podcasts.testing.nextStartedIntent
+import com.crowleysimon.podcasts.testing.robots.PodcastsAppRobot
 import com.crowleysimon.podcasts.testing.testMp3CodecConfig
 import com.crowleysimon.podcasts.testing.writeSilenceWav
 import dagger.hilt.android.testing.HiltAndroidRule
@@ -31,7 +39,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import com.crowleysimon.podcasts.testing.robots.ShowEpisodeLinksChaptersFlowRobot
 
 @HiltAndroidTest
 @RunWith(RobolectricTestRunner::class)
@@ -47,7 +54,9 @@ class ShowEpisodeLinksChaptersFlowTest {
     val codecs = testMp3CodecConfig()
 
     @get:Rule(order = 3)
-    val robot = ShowEpisodeLinksChaptersFlowRobot()
+    val app = PodcastsAppRobot()
+
+    private val composeRule get() = app.composeRule
 
     @Inject
     lateinit var podcasts: PodcastRepository
@@ -144,42 +153,42 @@ class ShowEpisodeLinksChaptersFlowTest {
 
     @Test
     fun showEpisodeLinksAndChaptersFlow() {
-        robot.awaitExactText("Podcasts", timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("Podcasts"), timeoutMillis = 5_000)
 
-        robot.dispatchKey(KeyEvent.KEYCODE_STAR)
-        robot.awaitExactText("3 Subscriptions", timeoutMillis = 5_000)
-        robot.clickText("3 Subscriptions")
-        robot.awaitExactText(SHOW_TITLE, timeoutMillis = 5_000)
-        robot.clickText(SHOW_TITLE)
-        robot.awaitExactText(EPISODE_TITLE, timeoutMillis = 5_000)
-        robot.clickText(EPISODE_TITLE)
+        app.pressKey(KeyEvent.KEYCODE_STAR)
+        composeRule.waitUntilExactlyOneExists(hasText("3 Subscriptions"), timeoutMillis = 5_000)
+        composeRule.onNodeWithText("3 Subscriptions").performClick()
+        composeRule.waitUntilExactlyOneExists(hasText(SHOW_TITLE), timeoutMillis = 5_000)
+        composeRule.onNodeWithText(SHOW_TITLE).performClick()
+        composeRule.waitUntilExactlyOneExists(hasText(EPISODE_TITLE), timeoutMillis = 5_000)
+        composeRule.onNodeWithText(EPISODE_TITLE).performClick()
 
-        robot.awaitExactText("2 Add to queue", timeoutMillis = 5_000)
-        robot.clickText("2 Add to queue")
-        robot.awaitExactText("2 Remove from queue", timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("2 Add to queue"), timeoutMillis = 5_000)
+        composeRule.onNodeWithText("2 Add to queue").performClick()
+        composeRule.waitUntilExactlyOneExists(hasText("2 Remove from queue"), timeoutMillis = 5_000)
 
-        robot.awaitExactText("7 Links (1)", timeoutMillis = 5_000)
-        robot.clickText("7 Links (1)")
-        robot.awaitExactText("Links", timeoutMillis = 5_000)
-        robot.awaitExactText("Page", timeoutMillis = 5_000)
-        robot.clickText("Page")
-        robot.waitForIdle()
-        robot.assertTextDisplayed("Links")
+        composeRule.waitUntilExactlyOneExists(hasText("7 Links (1)"), timeoutMillis = 5_000)
+        composeRule.onNodeWithText("7 Links (1)").performClick()
+        composeRule.waitUntilExactlyOneExists(hasText("Links"), timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("Page"), timeoutMillis = 5_000)
+        composeRule.onNodeWithText("Page").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Links").assertIsDisplayed()
         assertEquals(
             "https://example.com/page",
-            robot.nextStartedIntent()?.data.toString(),
+            composeRule.activity.nextStartedIntent()?.data.toString(),
         )
-        robot.runOnActivity { dispatchKey(KeyEvent.KEYCODE_BACK) }
-        robot.awaitExactText("1 Play/Resume", timeoutMillis = 5_000)
-        robot.awaitExactText("8 Open episode page", timeoutMillis = 5_000)
-        robot.clickText("8 Open episode page")
-        robot.waitForIdle()
+        app.back()
+        composeRule.waitUntilExactlyOneExists(hasText("1 Play/Resume"), timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("8 Open episode page"), timeoutMillis = 5_000)
+        composeRule.onNodeWithText("8 Open episode page").performClick()
+        composeRule.waitForIdle()
         assertEquals(
             "https://example.com/page",
-            robot.nextStartedIntent()?.data.toString(),
+            composeRule.activity.nextStartedIntent()?.data.toString(),
         )
 
-        robot.clickText("1 Play/Resume")
+        composeRule.onNodeWithText("1 Play/Resume").performClick()
         check(
             playbackRule.pumpUntil(timeoutMs = 15_000) {
                 connection.state.value.currentEpisodeId == EPISODE_ID &&
@@ -191,27 +200,27 @@ class ShowEpisodeLinksChaptersFlowTest {
             playbackRule.pumpUntil(timeoutMs = 5_000) { !connection.state.value.isPlaying },
         ) { "playback did not pause" }
 
-        robot.clickText("1. Intro")
-        robot.awaitExactText("Now Playing", timeoutMillis = 5_000)
+        composeRule.onNodeWithText("1. Intro").performClick()
+        composeRule.waitUntilExactlyOneExists(hasText("Now Playing"), timeoutMillis = 5_000)
 
-        robot.awaitExactText("Chapters (2)", timeoutMillis = 5_000)
-        robot.clickText("Chapters (2)")
-        robot.awaitExactText("Second", timeoutMillis = 5_000)
-        robot.clickText("Second")
-        robot.awaitExactText("Now Playing", timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("Chapters (2)"), timeoutMillis = 5_000)
+        composeRule.onNodeWithText("Chapters (2)").performClick()
+        composeRule.waitUntilExactlyOneExists(hasText("Second"), timeoutMillis = 5_000)
+        composeRule.onNodeWithText("Second").performClick()
+        composeRule.waitUntilExactlyOneExists(hasText("Now Playing"), timeoutMillis = 5_000)
         check(
             playbackRule.pumpUntil(timeoutMs = 5_000) {
                 connection.state.value.positionMs >= 1_000
             },
         ) { "the chapter seek did not move the position" }
 
-        robot.dispatchKey(KeyEvent.KEYCODE_STAR)
-        robot.awaitExactText("1 Mark played", timeoutMillis = 5_000)
-        robot.clickText("1 Mark played")
-        robot.waitUntil(timeoutMillis = 5_000) {
+        app.pressKey(KeyEvent.KEYCODE_STAR)
+        composeRule.waitUntilExactlyOneExists(hasText("1 Mark played"), timeoutMillis = 5_000)
+        composeRule.onNodeWithText("1 Mark played").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
             // The condition reads Room, not a node, so it does not pump the looper;
             // performClick does not idle after injecting either. Keep the pump.
-            robot.waitForIdle()
+            composeRule.waitForIdle()
             runBlocking { database.podcastDao().getEpisode(EPISODE_ID)?.played == true }
         }
     }
@@ -241,21 +250,21 @@ class ShowEpisodeLinksChaptersFlowTest {
         }
         openEpisode()
 
-        robot.runOnActivity { dispatchKey(KeyEvent.KEYCODE_7) }
-        robot.awaitExactText("Links", timeoutMillis = 5_000)
-        robot.awaitExactText("First link", timeoutMillis = 5_000)
-        robot.awaitExactText("Second link", timeoutMillis = 5_000)
+        app.pressKey(KeyEvent.KEYCODE_7)
+        composeRule.waitUntilExactlyOneExists(hasText("Links"), timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("First link"), timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("Second link"), timeoutMillis = 5_000)
 
         assertRowSelected("First link")
-        robot.runOnActivity { dispatchKey(KeyEvent.KEYCODE_DPAD_DOWN) }
-        robot.waitForIdle()
+        app.pressKey(KeyEvent.KEYCODE_DPAD_DOWN)
+        composeRule.waitForIdle()
         assertRowSelected("Second link")
-        robot.dispatchKey(KeyEvent.KEYCODE_DPAD_CENTER)
-        robot.waitForIdle()
+        app.pressKey(KeyEvent.KEYCODE_DPAD_CENTER)
+        composeRule.waitForIdle()
         assertEquals(
             "OK must open the highlighted link, not the first one",
             "https://example.com/second",
-            robot.nextStartedIntent()?.data.toString(),
+            composeRule.activity.nextStartedIntent()?.data.toString(),
         )
     }
 
@@ -263,34 +272,34 @@ class ShowEpisodeLinksChaptersFlowTest {
     fun episodeActionsAreNumbered() {
         openEpisode()
 
-        robot.assertTextDisplayed("1 Play/Resume")
-        robot.assertTextDisplayed("2 Add to queue")
-        robot.assertTextDisplayed("3 Delete download")
-        robot.assertTextDisplayed("4 Mark played")
-        robot.assertTextDisplayed("5 Share episode")
-        robot.assertTextDisplayed("6 Move to top of queue")
-        robot.assertTextDisplayed("7 Links (1)")
-        robot.assertTextDisplayed("8 Open episode page")
+        composeRule.onNodeWithText("1 Play/Resume").assertIsDisplayed()
+        composeRule.onNodeWithText("2 Add to queue").assertIsDisplayed()
+        composeRule.onNodeWithText("3 Delete download").assertIsDisplayed()
+        composeRule.onNodeWithText("4 Mark played").assertIsDisplayed()
+        composeRule.onNodeWithText("5 Share episode").assertIsDisplayed()
+        composeRule.onNodeWithText("6 Move to top of queue").assertIsDisplayed()
+        composeRule.onNodeWithText("7 Links (1)").assertIsDisplayed()
+        composeRule.onNodeWithText("8 Open episode page").assertIsDisplayed()
     }
 
     @Test
     fun queueActionsAreHiddenForThePlayingEpisode() {
         openEpisode()
 
-        robot.assertTextDisplayed("2 Add to queue")
+        composeRule.onNodeWithText("2 Add to queue").assertIsDisplayed()
 
-        robot.clickText("1 Play/Resume")
+        composeRule.onNodeWithText("1 Play/Resume").performClick()
         check(
             playbackRule.pumpUntil(timeoutMs = 15_000) {
                 connection.state.value.currentEpisodeId == EPISODE_ID &&
                     connection.state.value.isPlaying
             },
         ) { "the episode did not start playing" }
-        robot.awaitExactText("1 Pause", timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("1 Pause"), timeoutMillis = 5_000)
 
-        robot.assertTextAbsent("Add to queue", substring = true)
-        robot.assertTextAbsent("Remove from queue", substring = true)
-        robot.assertTextAbsent("Move to top of queue", substring = true)
+        composeRule.onNodeWithText("Add to queue", substring = true).assertDoesNotExist()
+        composeRule.onNodeWithText("Remove from queue", substring = true).assertDoesNotExist()
+        composeRule.onNodeWithText("Move to top of queue", substring = true).assertDoesNotExist()
 
         playbackRule.withController(connection) { it.pause() }
     }
@@ -299,25 +308,25 @@ class ShowEpisodeLinksChaptersFlowTest {
     fun starIsANoOpOnTheEpisode() {
         openEpisode()
 
-        robot.dispatchKey(KeyEvent.KEYCODE_STAR)
+        app.pressKey(KeyEvent.KEYCODE_STAR)
         // Star is a no-op here, so there is no effect to converge on. Settle the
         // screen swap and require the Episode screen to still be the one showing
         // before asserting that no options screen opened.
-        robot.waitForIdle()
-        robot.awaitExactText("1 Play/Resume", timeoutMillis = 5_000)
+        composeRule.waitForIdle()
+        composeRule.waitUntilExactlyOneExists(hasText("1 Play/Resume"), timeoutMillis = 5_000)
 
-        robot.assertTextAbsent("Episode options")
+        composeRule.onNodeWithText("Episode options").assertDoesNotExist()
     }
 
     @Test
     fun numberKeysToggleEpisodeActions() {
         openEpisode()
 
-        robot.runOnActivity { dispatchKey(KeyEvent.KEYCODE_2) }
-        robot.awaitExactText("2 Remove from queue", timeoutMillis = 5_000)
+        app.pressKey(KeyEvent.KEYCODE_2)
+        composeRule.waitUntilExactlyOneExists(hasText("2 Remove from queue"), timeoutMillis = 5_000)
 
-        robot.runOnActivity { dispatchKey(KeyEvent.KEYCODE_4) }
-        robot.awaitExactText("4 Mark unplayed", timeoutMillis = 5_000)
+        app.pressKey(KeyEvent.KEYCODE_4)
+        composeRule.waitUntilExactlyOneExists(hasText("4 Mark unplayed"), timeoutMillis = 5_000)
     }
 
     /**
@@ -331,7 +340,7 @@ class ShowEpisodeLinksChaptersFlowTest {
     @Test
     fun numberKeysAndTheOkHintDriveTheNowPlayingOptionsSheet() {
         openEpisode()
-        robot.clickText("1 Play/Resume")
+        composeRule.onNodeWithText("1 Play/Resume").performClick()
         check(
             playbackRule.pumpUntil(timeoutMs = 15_000) {
                 connection.state.value.currentEpisodeId == EPISODE_ID &&
@@ -343,36 +352,36 @@ class ShowEpisodeLinksChaptersFlowTest {
             playbackRule.pumpUntil(timeoutMs = 5_000) { !connection.state.value.isPlaying },
         ) { "playback did not pause" }
 
-        robot.clickText("1. Intro")
-        robot.awaitExactText("Now Playing", timeoutMillis = 5_000)
+        composeRule.onNodeWithText("1. Intro").performClick()
+        composeRule.waitUntilExactlyOneExists(hasText("Now Playing"), timeoutMillis = 5_000)
 
-        robot.dispatchKey(KeyEvent.KEYCODE_STAR)
-        robot.awaitExactText("1 Mark played", timeoutMillis = 5_000)
-        robot.waitForIdle()
+        app.pressKey(KeyEvent.KEYCODE_STAR)
+        composeRule.waitUntilExactlyOneExists(hasText("1 Mark played"), timeoutMillis = 5_000)
+        composeRule.waitForIdle()
 
         // A number key sent while the sheet is top reaches the focused row:
         // 1 marks the playing episode played and the row relabels.
-        robot.runOnActivity { dispatchKey(KeyEvent.KEYCODE_1) }
-        robot.awaitExactText("1 Mark unplayed", timeoutMillis = 5_000)
-        robot.waitUntil(timeoutMillis = 5_000) {
+        app.pressKey(KeyEvent.KEYCODE_1)
+        composeRule.waitUntilExactlyOneExists(hasText("1 Mark unplayed"), timeoutMillis = 5_000)
+        composeRule.waitUntil(timeoutMillis = 5_000) {
             // The condition reads Room, not a node, so it does not pump the
             // looper; the number-key dispatch does not idle after injecting.
-            robot.waitForIdle()
+            composeRule.waitForIdle()
             runBlocking { database.podcastDao().getEpisode(EPISODE_ID)?.played == true }
         }
 
         // Down moves the highlight; the row selection is the observable the
         // DpadList/FocusableRow pair exists for. The hint bar stays hidden on
         // the options menu, and OK runs the highlighted Share row.
-        robot.assertTagAbsent("hint-bar")
-        robot.runOnActivity { dispatchKey(KeyEvent.KEYCODE_DPAD_DOWN) }
-        robot.waitForIdle()
+        composeRule.onNodeWithTag("hint-bar").assertDoesNotExist()
+        app.pressKey(KeyEvent.KEYCODE_DPAD_DOWN)
+        composeRule.waitForIdle()
         assertRowSelected("2 Share episode")
 
-        robot.dispatchKey(KeyEvent.KEYCODE_DPAD_CENTER)
-        robot.waitForIdle()
+        app.pressKey(KeyEvent.KEYCODE_DPAD_CENTER)
+        composeRule.waitForIdle()
 
-        val chooser = robot.nextStartedIntent()
+        val chooser = composeRule.activity.nextStartedIntent()
         assertEquals("OK must run the highlighted action", Intent.ACTION_CHOOSER, chooser?.action)
         @Suppress("DEPRECATION")
         val send = chooser?.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
@@ -408,34 +417,37 @@ class ShowEpisodeLinksChaptersFlowTest {
      * observable that says where the focus highlight is.
      */
     private fun assertRowSelected(text: String) {
-        robot.waitUntil(timeoutMillis = 5_000) {
-            (robot.selectedRowCount(text, substring = true) > 0)
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodes(
+                isSelected() and hasAnyDescendant(hasText(text, substring = true)),
+                useUnmergedTree = true,
+            ).fetchSemanticsNodes().isNotEmpty()
         }
-        robot.assertSelectedRow(text, substring = true)
+        composeRule.onNode(
+            isSelected() and hasAnyDescendant(hasText(text, substring = true)),
+            useUnmergedTree = true,
+        ).assertIsSelected()
     }
 
     private fun isDisplayed(text: String): Boolean = try {
-        robot.assertTextDisplayed(text, substring = true)
+        composeRule.onNodeWithText(text, substring = true).assertIsDisplayed()
         true
     } catch (e: AssertionError) {
         false
     }
 
     private fun openEpisode() {
-        robot.awaitExactText("Podcasts", timeoutMillis = 5_000)
-        robot.dispatchKey(KeyEvent.KEYCODE_STAR)
-        robot.awaitExactText("3 Subscriptions", timeoutMillis = 5_000)
-        robot.clickText("3 Subscriptions")
-        robot.awaitExactText(SHOW_TITLE, timeoutMillis = 5_000)
-        robot.clickText(SHOW_TITLE)
-        robot.awaitExactText(EPISODE_TITLE, timeoutMillis = 5_000)
-        robot.clickText(EPISODE_TITLE)
-        robot.awaitExactText("1 Play/Resume", timeoutMillis = 5_000)
+        app.home.awaitLoaded()
+        app.moreMenu.openSubscriptions()
+        composeRule.waitUntilExactlyOneExists(hasText(SHOW_TITLE), timeoutMillis = 5_000)
+        composeRule.onNodeWithText(SHOW_TITLE).performClick()
+        composeRule.waitUntilExactlyOneExists(hasText(EPISODE_TITLE), timeoutMillis = 5_000)
+        app.episode.openFromList(EPISODE_TITLE)
     }
 
     private fun pressDown() {
-        robot.runOnActivity { dispatchKey(KeyEvent.KEYCODE_DPAD_DOWN) }
-        robot.waitForIdle()
+        app.pressKey(KeyEvent.KEYCODE_DPAD_DOWN)
+        app.waitForIdle()
     }
 
     private fun seedLongNotes() {

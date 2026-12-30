@@ -1,6 +1,10 @@
 package com.crowleysimon.podcasts
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.test.core.app.ApplicationProvider
 import com.crowleysimon.podcasts.data.ChapterRepository
 import com.crowleysimon.podcasts.data.DownloadRepository
@@ -33,7 +37,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import com.crowleysimon.podcasts.testing.robots.NowPlayingEmptyStateRobot
 
 @HiltAndroidTest
 @RunWith(RobolectricTestRunner::class)
@@ -43,7 +46,7 @@ class NowPlayingEmptyStateTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val robot = NowPlayingEmptyStateRobot()
+    val composeRule = createComposeRule()
 
     @Inject
     lateinit var episodes: EpisodeRepository
@@ -100,7 +103,7 @@ class NowPlayingEmptyStateTest {
         )
         val navigator = Navigator()
 
-        robot.setContent {
+        composeRule.setContent {
             MaterialTheme {
                 NowPlayingScreen(
                     navigator = navigator,
@@ -110,8 +113,8 @@ class NowPlayingEmptyStateTest {
             }
         }
 
-        robot.assertTextDisplayed("Nothing is playing")
-        robot.assertTextAbsent("Back")
-        robot.assertTagAbsent("hint-bar")
+        composeRule.onNodeWithText("Nothing is playing").assertIsDisplayed()
+        composeRule.onNodeWithText("Back").assertDoesNotExist()
+        composeRule.onNodeWithTag("hint-bar").assertDoesNotExist()
     }
 }

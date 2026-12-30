@@ -1,7 +1,20 @@
 package com.crowleysimon.podcasts.ui.screens.nowplaying
 
 import android.content.Context
-import com.crowleysimon.podcasts.testing.robots.RobotKey
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.crowleysimon.podcasts.data.ChapterRepository
@@ -46,7 +59,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import com.crowleysimon.podcasts.testing.robots.NowPlayingDownloadConfirmationRobot
 
 /**
  * Deleting a download from Now Playing must go through the same confirmation
@@ -58,7 +70,7 @@ import com.crowleysimon.podcasts.testing.robots.NowPlayingDownloadConfirmationRo
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class NowPlayingDownloadConfirmationTest {
     @get:Rule
-    val robot = NowPlayingDownloadConfirmationRobot()
+    val composeRule = createComposeRule()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private lateinit var context: Context
@@ -174,21 +186,21 @@ class NowPlayingDownloadConfirmationTest {
             connection = connection,
             settings = settings,
         )
-        robot.setContent {
+        composeRule.setContent {
             PodcastsTheme(darkTheme = false) {
                 NowPlayingScreen(navigator = navigator, controller = controller, viewModel = viewModel)
             }
         }
-        robot.waitUntil(timeoutMillis = 5_000) {
-            robot.textCount(EPISODE_TITLE) == 1
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodes(hasText(EPISODE_TITLE)).fetchSemanticsNodes().size == 1
         }
     }
 
     private fun focusDownloadRow() {
         repeat(5) {
-            robot.pressDirectionDown()
+            composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
         }
-        robot.assertTextDisplayed(DELETE_LABEL)
+        composeRule.onNodeWithText(DELETE_LABEL).assertIsDisplayed()
     }
 
     private fun storedState(): String? = runBlocking {
@@ -196,8 +208,8 @@ class NowPlayingDownloadConfirmationTest {
     }
 
     private fun openConfirmation() {
-        robot.pressDirectionCenter()
-        robot.awaitExactText(DIALOG_MESSAGE, timeoutMillis = 5_000)
+        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        composeRule.waitUntilExactlyOneExists(hasText(DIALOG_MESSAGE), timeoutMillis = 5_000)
     }
 
     @Test
@@ -216,16 +228,16 @@ class NowPlayingDownloadConfirmationTest {
         )
         assertTrue("opening the confirmation must keep the file", downloadFile.exists())
 
-        robot.clickTag("confirm-cancel")
-        robot.awaitAbsentText(DIALOG_MESSAGE, timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("confirm-cancel").performClick()
+        composeRule.waitUntilDoesNotExist(hasText(DIALOG_MESSAGE), timeoutMillis = 5_000)
         assertEquals("Cancel must keep the download state", DownloadState.DOWNLOADED.name, storedState())
         assertTrue("Cancel must keep the downloaded file", downloadFile.exists())
 
         // Only the dialog's Delete action resets the download and removes the file.
-        robot.clickText(DELETE_LABEL)
-        robot.awaitExactText(DIALOG_MESSAGE, timeoutMillis = 5_000)
-        robot.clickTag("confirm-action")
-        robot.waitUntil(timeoutMillis = 5_000) {
+        composeRule.onNodeWithText(DELETE_LABEL).performClick()
+        composeRule.waitUntilExactlyOneExists(hasText(DIALOG_MESSAGE), timeoutMillis = 5_000)
+        composeRule.onNodeWithTag("confirm-action").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
             runBlocking { downloads.getEpisode(EPISODE_ID)?.downloadState == DownloadState.NONE.name }
         }
         assertEquals(
@@ -237,7 +249,27 @@ class NowPlayingDownloadConfirmationTest {
     }
 
     private fun assertDownloadLabelIsDestructive() {
-        robot.assertDownloadLabelIsDestructive()
+        val bounds = composeRule.onNodeWithText(DELETE_LABEL).getUnclippedBoundsInRoot()
+        val density = composeRule.density
+        val pixels = composeRule.onRoot().captureToImage().toPixelMap()
+        val left = with(density) { bounds.left.toPx() }.toInt().coerceIn(0, pixels.width - 1)
+        val right = with(density) { bounds.right.toPx() }.toInt().coerceIn(left, pixels.width - 1)
+        val top = with(density) { bounds.top.toPx() }.toInt().coerceIn(0, pixels.height - 1)
+        val bottom = with(density) { bounds.bottom.toPx() }.toInt().coerceIn(top, pixels.height - 1)
+        val error = podcastsColorScheme(darkTheme = false).error.toArgb()
+        val success = podcastsAccents(darkTheme = false).success.toArgb()
+        var errorPixels = 0
+        var successPixels = 0
+        for (y in top..bottom) {
+            for (x in left..right) {
+                when (pixels[x, y].toArgb()) {
+                    error -> errorPixels++
+                    success -> successPixels++
+                }
+            }
+        }
+        assertTrue("the Delete download label is not painted in the error colour", errorPixels > 0)
+        assertEquals("the Delete download label must not use the success colour", 0, successPixels)
     }
 
     private companion object {

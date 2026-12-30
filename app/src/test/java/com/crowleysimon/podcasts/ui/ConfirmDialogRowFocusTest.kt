@@ -1,7 +1,18 @@
 package com.crowleysimon.podcasts.ui
 
 import android.content.Context
-import com.crowleysimon.podcasts.testing.robots.RobotKey
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelected
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.room.Room
@@ -53,7 +64,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.shadows.ShadowDialog
-import com.crowleysimon.podcasts.testing.robots.ConfirmDialogRowFocusRobot
 
 /**
  * Destructive ConfirmDialogs own focus while open, so the focused row behind them on
@@ -65,7 +75,7 @@ import com.crowleysimon.podcasts.testing.robots.ConfirmDialogRowFocusRobot
 @RunWith(RobolectricTestRunner::class)
 class ConfirmDialogRowFocusTest {
     @get:Rule
-    val robot = ConfirmDialogRowFocusRobot()
+    val composeRule = createComposeRule()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val clock = Clock.fixed(Instant.parse("2026-09-13T10:00:00Z"), ZoneId.of("UTC"))
@@ -180,17 +190,17 @@ class ConfirmDialogRowFocusTest {
     }
 
     private fun dismissDialogViaBack(dialogLabel: String, message: String) {
-        robot.runOnUiThread {
+        composeRule.runOnUiThread {
             requireNotNull(ShadowDialog.getLatestDialog()) { "$dialogLabel dialog not found" }
                 .onBackPressed()
         }
-        robot.awaitAbsentText(message, timeoutMillis = 5_000)
+        composeRule.waitUntilDoesNotExist(hasText(message), timeoutMillis = 5_000)
     }
 
     private fun assertDialogOwnsFocus(message: String) {
-        robot.assertTextDisplayed(message)
-        robot.assertTextFocused(str(R.string.common_cancel))
-        robot.assertSelectedNodeCount(0)
+        composeRule.onNodeWithText(message).assertIsDisplayed()
+        composeRule.onNodeWithText(str(R.string.common_cancel)).assertIsFocused()
+        composeRule.onAllNodes(isSelected(), useUnmergedTree = true).assertCountEquals(0)
     }
 
     private fun showShowMoreScreen(podcastId: String) {
@@ -204,7 +214,7 @@ class ConfirmDialogRowFocusTest {
             storage = StorageManager(downloads, context),
             clock = clock,
         ).also { viewModels += it }
-        robot.setContent {
+        composeRule.setContent {
             ShowMoreScreen(
                 podcastId = podcastId,
                 onClose = {},
@@ -212,7 +222,10 @@ class ConfirmDialogRowFocusTest {
                 viewModel = viewModel,
             )
         }
-        robot.awaitExactText(SHOW_TITLE, substring = true, timeoutMillis = 5_000,)
+        composeRule.waitUntilExactlyOneExists(
+            hasText(SHOW_TITLE, substring = true),
+            timeoutMillis = 5_000,
+        )
     }
 
     @Test
@@ -232,7 +245,7 @@ class ConfirmDialogRowFocusTest {
             settings = settings,
             clock = clock,
         ).also { viewModels += it }
-        robot.setContent {
+        composeRule.setContent {
             PodcastsTheme(darkTheme = false) {
                 EpisodeScreen(
                     episodeId = EPISODE_ID,
@@ -242,50 +255,50 @@ class ConfirmDialogRowFocusTest {
                 )
             }
         }
-        robot.awaitExactText(EPISODE_TITLE, timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText(EPISODE_TITLE), timeoutMillis = 5_000)
 
-        repeat(2) { robot.pressDirectionDown() }
-        val deleteRow = ("3 " + str(R.string.episode_download_delete))
-        robot.assertSelectedDialogRow(deleteRow)
+        repeat(2) { composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) } }
+        val deleteRow = composeRule.onNodeWithText("3 " + str(R.string.episode_download_delete))
+        deleteRow.assertIsSelected()
 
-        robot.pressDirectionCenter()
+        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
         val message = str(R.string.episode_download_delete_message)
         assertDialogOwnsFocus(message)
 
         dismissDialogViaBack("Delete download", message)
-        robot.assertSelectedDialogRow(deleteRow)
+        deleteRow.assertIsSelected()
     }
 
     @Test
     fun `show options mark all played dialog suppresses the row ring and restores it on Back`() {
         showShowMoreScreen(seedShowAndEpisode())
 
-        repeat(5) { robot.pressDirectionDown() }
-        val markAllRow = ("6 " + str(R.string.show_more_mark_all_played))
-        robot.assertSelectedDialogRow(markAllRow)
+        repeat(5) { composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) } }
+        val markAllRow = composeRule.onNodeWithText("6 " + str(R.string.show_more_mark_all_played))
+        markAllRow.assertIsSelected()
 
-        robot.pressDirectionCenter()
+        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
         val message = str(R.string.show_more_mark_all_played_message, SHOW_TITLE)
         assertDialogOwnsFocus(message)
 
         dismissDialogViaBack("Mark all played", message)
-        robot.assertSelectedDialogRow(markAllRow)
+        markAllRow.assertIsSelected()
     }
 
     @Test
     fun `show options unsubscribe dialog suppresses the row ring and restores it on Back`() {
         showShowMoreScreen(seedShowAndEpisode())
 
-        repeat(6) { robot.pressDirectionDown() }
-        val unsubscribeRow = ("7 " + str(R.string.action_unsubscribe))
-        robot.assertSelectedDialogRow(unsubscribeRow)
+        repeat(6) { composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) } }
+        val unsubscribeRow = composeRule.onNodeWithText("7 " + str(R.string.action_unsubscribe))
+        unsubscribeRow.assertIsSelected()
 
-        robot.pressDirectionCenter()
+        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
         val message = str(R.string.show_more_unsubscribe_message, SHOW_TITLE)
         assertDialogOwnsFocus(message)
 
         dismissDialogViaBack("Unsubscribe", message)
-        robot.assertSelectedDialogRow(unsubscribeRow)
+        unsubscribeRow.assertIsSelected()
     }
 
     @Test
@@ -298,21 +311,21 @@ class ConfirmDialogRowFocusTest {
             coordinator = PlaybackCoordinator(connection, queue, episodes, settings),
             connection = connection,
         ).also { viewModels += it }
-        robot.setContent {
+        composeRule.setContent {
             QueueScreen(navigator = navigator, controller = controller, viewModel = viewModel)
         }
-        robot.awaitExactText(EPISODE_TITLE, timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText(EPISODE_TITLE), timeoutMillis = 5_000)
 
-        robot.pressDirectionDown()
-        val clearRow = (str(R.string.queue_clear))
-        robot.assertSelectedDialogRow(clearRow)
+        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
+        val clearRow = composeRule.onNodeWithText(str(R.string.queue_clear))
+        clearRow.assertIsSelected()
 
-        robot.pressDirectionCenter()
+        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
         val message = str(R.string.queue_clear_message)
         assertDialogOwnsFocus(message)
 
         dismissDialogViaBack("Clear queue", message)
-        robot.assertSelectedDialogRow(clearRow)
+        clearRow.assertIsSelected()
     }
 
     companion object {

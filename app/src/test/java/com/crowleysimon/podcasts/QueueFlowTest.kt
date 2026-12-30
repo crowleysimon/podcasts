@@ -1,13 +1,16 @@
 package com.crowleysimon.podcasts
 
-import android.view.KeyEvent
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import com.crowleysimon.podcasts.data.DownloadState
 import com.crowleysimon.podcasts.data.EpisodeEntity
 import com.crowleysimon.podcasts.data.PodcastRepository
 import com.crowleysimon.podcasts.data.PodcastsDatabase
 import com.crowleysimon.podcasts.data.QueueRepository
 import com.crowleysimon.podcasts.testing.PlaybackServiceRule
-import com.crowleysimon.podcasts.testing.dispatchKey
+import com.crowleysimon.podcasts.testing.robots.PodcastsAppRobot
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
@@ -20,7 +23,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import com.crowleysimon.podcasts.testing.robots.QueueFlowRobot
 
 @HiltAndroidTest
 @RunWith(RobolectricTestRunner::class)
@@ -30,10 +32,12 @@ class QueueFlowTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val robot = QueueFlowRobot()
+    val app = PodcastsAppRobot()
 
     @get:Rule(order = 2)
     val playbackRule = PlaybackServiceRule()
+
+    private val composeRule get() = app.composeRule
 
     @Inject
     lateinit var podcasts: PodcastRepository
@@ -95,17 +99,15 @@ class QueueFlowTest {
 
     @Test
     fun queueJumpKeepsTheRestOfTheQueue() {
-        robot.dispatchKey(KeyEvent.KEYCODE_STAR)
-        robot.awaitExactText("2 Queue", timeoutMillis = 5_000,)
-        robot.clickText("2 Queue")
+        app.moreMenu.openQueue()
 
-        robot.awaitExactText("Episode e2", timeoutMillis = 5_000,)
-        robot.assertTextDisplayed("Episode e2")
+        composeRule.waitUntilExactlyOneExists(hasText("Episode e2"), timeoutMillis = 5_000)
+        composeRule.onNodeWithText("Episode e2").assertIsDisplayed()
 
-        robot.clickText("Episode e2")
-        robot.waitUntil(timeoutMillis = 5_000) {
+        composeRule.onNodeWithText("Episode e2").performClick()
+        app.await {
             // Room read of the queue order after the row click; the click does not pump.
-            robot.waitForIdle()
+            app.waitForIdle()
             runBlocking { queue.queueEntries().map { it.episodeId } } == listOf("e2", "e1", "e3")
         }
         runBlocking { assertEquals(listOf("e2", "e1", "e3"), queue.queueEntries().map { it.episodeId }) }
@@ -113,23 +115,17 @@ class QueueFlowTest {
 
     @Test
     fun queueClearAsksForConfirmation() {
-        robot.dispatchKey(KeyEvent.KEYCODE_STAR)
-        robot.awaitExactText("2 Queue", timeoutMillis = 5_000,)
-        robot.clickText("2 Queue")
-
-        robot.awaitExactText("Clear queue", timeoutMillis = 5_000,)
-        robot.clickText("Clear queue")
-
-        robot.awaitExactText("Remove every episode from the queue?", timeoutMillis = 5_000,)
+        app.moreMenu.openQueue()
+        app.queue.requestClearQueue()
         runBlocking { assertEquals(3, queue.queueEntries().size) }
 
-        robot.clickText("Clear")
+        app.queue.confirmClear()
 
-        robot.waitUntil(timeoutMillis = 5_000) {
+        app.await {
             // Room read of the emptied queue after "Clear"; the dialog click does not pump.
-            robot.waitForIdle()
+            app.waitForIdle()
             runBlocking { queue.queueEntries().isEmpty() }
         }
-        robot.awaitExactText("Queue is empty — use Add to queue on an episode", timeoutMillis = 5_000,)
+        app.queue.awaitEmpty()
     }
 }

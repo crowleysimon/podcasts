@@ -1,11 +1,14 @@
 package com.crowleysimon.podcasts
 
 import android.view.KeyEvent
-import com.crowleysimon.podcasts.testing.robots.RobotKey
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelected
 import com.crowleysimon.podcasts.data.ListeningSessionEntity
 import com.crowleysimon.podcasts.data.ListeningStatsRepository
 import com.crowleysimon.podcasts.data.PodcastsDatabase
-import com.crowleysimon.podcasts.testing.dispatchKey
+import com.crowleysimon.podcasts.testing.robots.PodcastsAppRobot
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
@@ -17,7 +20,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import com.crowleysimon.podcasts.testing.robots.StatsScreenFlowRobot
 
 /**
  * Stats' own keypad path, through the real activity and real key events: a
@@ -40,7 +42,9 @@ class StatsScreenFlowTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val robot = StatsScreenFlowRobot()
+    val app = PodcastsAppRobot()
+
+    private val composeRule get() = app.composeRule
 
     @Inject
     lateinit var stats: ListeningStatsRepository
@@ -76,21 +80,18 @@ class StatsScreenFlowTest {
     }
 
     private fun press(keyCode: Int) {
-        robot.runOnActivity { dispatchKey(keyCode) }
-        robot.waitForIdle()
+        app.pressKey(keyCode)
+        app.waitForIdle()
     }
 
     private fun openStats() {
-        robot.awaitExactText("Podcasts", timeoutMillis = 5_000)
-        press(KeyEvent.KEYCODE_STAR)
-        robot.awaitExactText("8 Settings", substring = true, timeoutMillis = 5_000)
-        press(KeyEvent.KEYCODE_8)
-        robot.awaitExactText("Theme: ", substring = true, timeoutMillis = 5_000)
+        app.home.awaitLoaded()
+        app.moreMenu.openSettingsByKey()
 
         // Up wraps from Theme to Version, then Licences, then Stats; OK opens it.
-        repeat(3) { robot.pressDirectionUp() }
-        robot.pressDirectionCenter()
-        robot.awaitExactText("Time listened", timeoutMillis = 5_000)
+        repeat(3) { app.dpadUp() }
+        app.dpadCenter()
+        composeRule.waitUntilExactlyOneExists(hasText("Time listened"), timeoutMillis = 5_000)
     }
 
     /**
@@ -101,10 +102,16 @@ class StatsScreenFlowTest {
      * poll absorbs the list's late appearance and the focus request's frame.
      */
     private fun assertRowSelected(text: String) {
-        robot.waitUntil(timeoutMillis = 5_000) {
-            (robot.selectedRowCount(text) > 0)
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodes(
+                isSelected() and hasAnyDescendant(hasText(text)),
+                useUnmergedTree = true,
+            ).fetchSemanticsNodes().isNotEmpty()
         }
-        robot.assertSelectedRow(text)
+        composeRule.onNode(
+            isSelected() and hasAnyDescendant(hasText(text)),
+            useUnmergedTree = true,
+        ).assertIsSelected()
     }
 
     @Test
@@ -113,29 +120,30 @@ class StatsScreenFlowTest {
 
         // The list owns focus on entry: Down moves the highlight and Up brings it back.
         assertRowSelected("Time listened")
-        robot.pressDirectionDown()
-        robot.waitForIdle()
+        app.dpadDown()
+        app.waitForIdle()
         assertRowSelected("Time saved")
-        robot.pressDirectionUp()
-        robot.waitForIdle()
+        app.dpadUp()
+        app.waitForIdle()
         assertRowSelected("Time listened")
 
         // The read-only recipe: OK activates nothing and must not leave the screen.
-        robot.pressDirectionCenter()
-        robot.waitForIdle()
+        app.dpadCenter()
+        app.waitForIdle()
         assertRowSelected("Time listened")
 
         // `#` is the app's secondary global key: it opens the player from Stats
         // and a second `#` closes it again, landing back on Stats.
-        press(KeyEvent.KEYCODE_POUND)
-        robot.awaitExactText("Now Playing", timeoutMillis = 5_000)
-        press(KeyEvent.KEYCODE_POUND)
-        robot.awaitExactText("Time listened", timeoutMillis = 5_000)
+        app.openNowPlaying()
+        app.nowPlaying.close()
+        app.waitForIdle()
+        composeRule.waitUntilExactlyOneExists(hasText("Time listened"), timeoutMillis = 5_000)
 
         // Back goes up one screen, to Settings. Settings restores the tail
         // position it had when Stats was opened, so the wait must target a
         // visible tail row rather than the off-screen Theme row.
-        press(KeyEvent.KEYCODE_BACK)
-        robot.awaitExactText("Open source licences", timeoutMillis = 5_000)
+        app.back()
+        app.waitForIdle()
+        composeRule.waitUntilExactlyOneExists(hasText("Open source licences"), timeoutMillis = 5_000)
     }
 }

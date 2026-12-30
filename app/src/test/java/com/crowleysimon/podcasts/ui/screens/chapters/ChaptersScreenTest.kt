@@ -1,7 +1,17 @@
 package com.crowleysimon.podcasts.ui.screens.chapters
 
 import android.content.Context
-import com.crowleysimon.podcasts.testing.robots.RobotKey
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.pressKey
 import androidx.lifecycle.viewModelScope
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -45,7 +55,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import com.crowleysimon.podcasts.testing.robots.ChaptersScreenRobot
 
 /**
  * ChaptersScreen had no render test. The chapter list is the seek UI, so both
@@ -54,7 +63,7 @@ import com.crowleysimon.podcasts.testing.robots.ChaptersScreenRobot
 @RunWith(RobolectricTestRunner::class)
 class ChaptersScreenTest {
     @get:Rule
-    val robot = ChaptersScreenRobot()
+    val composeRule = createComposeRule()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private lateinit var context: Context
@@ -187,7 +196,7 @@ class ChaptersScreenTest {
             settings = settings,
             clock = clock,
         ).also { viewModels += it }
-        robot.setContent {
+        composeRule.setContent {
             ChaptersScreen(
                 episodeId = EPISODE_ID,
                 onBack = { closed++ },
@@ -195,7 +204,7 @@ class ChaptersScreenTest {
                 viewModel = viewModel,
             )
         }
-        robot.awaitExactText("Cold open", timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("Cold open"), timeoutMillis = 5_000)
     }
 
     private fun str(id: Int, vararg args: Any): String =
@@ -206,12 +215,12 @@ class ChaptersScreenTest {
         seedEpisode()
         showScreen()
 
-        robot.assertTextDisplayed(str(R.string.title_chapters))
+        composeRule.onNodeWithText(str(R.string.title_chapters)).assertIsDisplayed()
         listOf("Cold open", "Main topic", "Wrap up").forEach { title ->
-            robot.assertTextDisplayed(title)
+            composeRule.onNodeWithText(title).assertIsDisplayed()
         }
-        robot.assertTextDisplayed(Formatters.duration(65))
-        robot.assertTextDisplayed(Formatters.duration(320))
+        composeRule.onNodeWithText(Formatters.duration(65)).assertIsDisplayed()
+        composeRule.onNodeWithText(Formatters.duration(320)).assertIsDisplayed()
     }
 
     @Test
@@ -219,7 +228,8 @@ class ChaptersScreenTest {
         seedEpisode()
         showScreen()
 
-        robot.assertTextDisplayed(str(R.string.chapters_source_podcasting), substring = true)
+        composeRule.onNodeWithText(str(R.string.chapters_source_podcasting), substring = true)
+            .assertIsDisplayed()
     }
 
     @Test
@@ -230,7 +240,7 @@ class ChaptersScreenTest {
 
         assertEquals(
             1,
-            robot.tagCount("chapter-current-marker", useUnmergedTree = true),
+            composeRule.onAllNodes(hasTestTag("chapter-current-marker"), useUnmergedTree = true).fetchSemanticsNodes().size,
         )
     }
 
@@ -293,15 +303,18 @@ class ChaptersScreenTest {
             settings = settings,
             clock = clock,
         ).also { viewModels += it }
-        robot.setContent {
+        composeRule.setContent {
             ChaptersScreen(episodeId = "bare", onBack = {}, onSeek = {}, viewModel = viewModel)
         }
 
-        robot.awaitExactText(str(R.string.title_chapters), timeoutMillis = 5_000,)
-        robot.assertTextAbsent("Cold open")
+        composeRule.waitUntilExactlyOneExists(
+            hasText(str(R.string.title_chapters)),
+            timeoutMillis = 5_000,
+        )
+        composeRule.onNodeWithText("Cold open").assertDoesNotExist()
         assertEquals(
             0,
-            robot.tagCount("chapter-current-marker", useUnmergedTree = true),
+            composeRule.onAllNodes(hasTestTag("chapter-current-marker"), useUnmergedTree = true).fetchSemanticsNodes().size,
         )
     }
 
@@ -310,9 +323,9 @@ class ChaptersScreenTest {
         seedEpisode()
         showScreen()
 
-        robot.assertTagAbsent("hint-bar")
-        robot.assertTextAbsent(str(R.string.hint_seek))
-        robot.assertTextAbsent(str(R.string.hint_close))
+        composeRule.onNodeWithTag("hint-bar").assertDoesNotExist()
+        composeRule.onNodeWithText(str(R.string.hint_seek)).assertDoesNotExist()
+        composeRule.onNodeWithText(str(R.string.hint_close)).assertDoesNotExist()
     }
 
     @Test
@@ -320,7 +333,7 @@ class ChaptersScreenTest {
         seedEpisode()
         showScreen()
 
-        robot.pressDirectionCenter()
+        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
 
         assertEquals(1, seeks)
     }

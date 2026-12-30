@@ -1,6 +1,13 @@
 package com.crowleysimon.podcasts.ui.screens.preview
 
 import android.content.Context
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.lifecycle.viewModelScope
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -30,7 +37,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import com.crowleysimon.podcasts.testing.robots.PreviewScreenRenderRobot
 
 /**
  * PreviewScreen itself had no render test — the existing PreviewScreenTest only
@@ -40,7 +46,7 @@ import com.crowleysimon.podcasts.testing.robots.PreviewScreenRenderRobot
 @RunWith(RobolectricTestRunner::class)
 class PreviewScreenRenderTest {
     @get:Rule
-    val robot = PreviewScreenRenderRobot()
+    val composeRule = createComposeRule()
 
     private lateinit var context: Context
     private lateinit var database: PodcastsDatabase
@@ -92,7 +98,7 @@ class PreviewScreenRenderTest {
     }
 
     private fun showScreen(args: PreviewArgs) {
-        robot.setContent {
+        composeRule.setContent {
             PreviewScreen(
                 args = args,
                 onOpenShow = { openedShows += it },
@@ -100,7 +106,7 @@ class PreviewScreenRenderTest {
                 viewModel = viewModel,
             )
         }
-        robot.assertTextDisplayed(context.getString(R.string.title_preview))
+        composeRule.onNodeWithText(context.getString(R.string.title_preview)).assertIsDisplayed()
     }
 
     private fun str(id: Int) = context.getString(id)
@@ -142,22 +148,25 @@ class PreviewScreenRenderTest {
             ),
         )
 
-        robot.assertTextDisplayed("Feed Show")
-        robot.assertTextDisplayed("Feed Author")
-        robot.assertTextDisplayed("Tech")
+        composeRule.onNodeWithText("Feed Show").assertIsDisplayed()
+        composeRule.onNodeWithText("Feed Author").assertIsDisplayed()
+        composeRule.onNodeWithText("Tech").assertIsDisplayed()
         // fromHtml on a <p> keeps the trailing newline, so match on a substring.
-        robot.awaitExactText("About the show", substring = true, timeoutMillis = 5_000,)
-        robot.assertTextDisplayed("About the show", substring = true)
-        robot.assertTextDisplayed("1 " + str(R.string.preview_subscribe))
-        robot.assertTextDisplayed("2 " + str(R.string.action_open_website))
-        robot.assertTextDisplayed("3 " + str(R.string.action_share_feed))
+        composeRule.waitUntilExactlyOneExists(
+            hasText("About the show", substring = true),
+            timeoutMillis = 5_000,
+        )
+        composeRule.onNodeWithText("About the show", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("1 " + str(R.string.preview_subscribe)).assertIsDisplayed()
+        composeRule.onNodeWithText("2 " + str(R.string.action_open_website)).assertIsDisplayed()
+        composeRule.onNodeWithText("3 " + str(R.string.action_share_feed)).assertIsDisplayed()
     }
 
     @Test
     fun `the episode count comes from the parsed feed`() {
         showScreen(PreviewArgs(feedUrl = "https://example.com/feed", parsed = parsed()))
 
-        robot.assertTextDisplayed("1 episode")
+        composeRule.onNodeWithText("1 episode").assertIsDisplayed()
     }
 
     @Test
@@ -170,14 +179,14 @@ class PreviewScreenRenderTest {
             ),
         )
 
-        robot.assertTextDisplayed("12 episodes")
+        composeRule.onNodeWithText("12 episodes").assertIsDisplayed()
     }
 
     @Test
     fun `the title falls back to the feed url when nothing else is known`() {
         showScreen(PreviewArgs(feedUrl = "https://example.com/feed"))
 
-        robot.assertTextDisplayed("https://example.com/feed")
+        composeRule.onNodeWithText("https://example.com/feed").assertIsDisplayed()
     }
 
     @Test
@@ -188,16 +197,19 @@ class PreviewScreenRenderTest {
         showScreen(PreviewArgs(feedUrl = "https://example.com/feed", title = "Existing"))
 
         // The existing-podcast lookup is async, so wait for the label to flip.
-        robot.awaitExactText("1 " + str(R.string.preview_open_show), timeoutMillis = 5_000,)
-        robot.assertTextDisplayed("1 " + str(R.string.preview_open_show))
-        robot.assertTextAbsent("1 " + str(R.string.preview_subscribe))
+        composeRule.waitUntilExactlyOneExists(
+            hasText("1 " + str(R.string.preview_open_show)),
+            timeoutMillis = 5_000,
+        )
+        composeRule.onNodeWithText("1 " + str(R.string.preview_open_show)).assertIsDisplayed()
+        composeRule.onNodeWithText("1 " + str(R.string.preview_subscribe)).assertDoesNotExist()
     }
 
     @Test
     fun `the hint bar is hidden on the preview screen`() {
         showScreen(PreviewArgs(feedUrl = "https://example.com/feed", title = "Feed Show"))
 
-        robot.assertTagAbsent("hint-bar")
-        robot.assertTextAbsent(str(R.string.hint_close))
+        composeRule.onNodeWithTag("hint-bar").assertDoesNotExist()
+        composeRule.onNodeWithText(str(R.string.hint_close)).assertDoesNotExist()
     }
 }

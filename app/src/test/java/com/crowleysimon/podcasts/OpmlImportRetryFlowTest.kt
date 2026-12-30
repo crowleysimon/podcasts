@@ -4,11 +4,14 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.view.KeyEvent
-import com.crowleysimon.podcasts.testing.robots.RobotKey
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelected
 import androidx.test.core.app.ApplicationProvider
 import com.crowleysimon.podcasts.data.PodcastRepository
 import com.crowleysimon.podcasts.data.PodcastsDatabase
-import com.crowleysimon.podcasts.testing.dispatchKey
+import com.crowleysimon.podcasts.testing.pressDownUntilRowDisplayed
+import com.crowleysimon.podcasts.testing.robots.PodcastsAppRobot
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
@@ -23,7 +26,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import com.crowleysimon.podcasts.testing.robots.OpmlImportRetryFlowRobot
 
 /**
  * End-to-end OPML import with mixed outcomes (new HTTPS feed, duplicate feed,
@@ -45,7 +47,9 @@ class OpmlImportRetryFlowTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val robot = OpmlImportRetryFlowRobot()
+    val app = PodcastsAppRobot()
+
+    private val composeRule get() = app.composeRule
 
     @Inject
     lateinit var database: PodcastsDatabase
@@ -73,18 +77,18 @@ class OpmlImportRetryFlowTest {
     }
 
     private fun press(keyCode: Int) {
-        robot.runOnActivity { dispatchKey(keyCode) }
-        robot.waitForIdle()
+        app.pressKey(keyCode)
+        app.waitForIdle()
     }
 
     private fun pressBack() {
-        robot.onActivity { it.onBackPressedDispatcher.onBackPressed() }
-        robot.waitForIdle()
+        composeRule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        app.waitForIdle()
     }
 
     @Test
     fun opmlImportSurfacesFailedFeedAndKeypadRetryUpgradesAndSubscribesIt() {
-        robot.awaitExactText("Podcasts", timeoutMillis = 5_000)
+        app.home.awaitLoaded()
 
         val opmlFile = File(context.cacheDir, "mixed-import.opml").apply {
             writeText(
@@ -101,34 +105,43 @@ class OpmlImportRetryFlowTest {
             )
         }
 
-        robot.runOnActivity {
-            handleIncomingIntent(Intent(Intent.ACTION_VIEW, Uri.fromFile(opmlFile)))
+        composeRule.runOnUiThread {
+            composeRule.activity.handleIncomingIntent(Intent(Intent.ACTION_VIEW, Uri.fromFile(opmlFile)))
         }
-        robot.waitForIdle()
+        app.waitForIdle()
 
         // MoreScreen opens with the mixed import summary and the failed-feed retry row.
-        robot.awaitExactText(context.getString(R.string.title_more), timeoutMillis = 5_000,)
-        robot.awaitExactText("1 added, 1 already subscribed, 1 failed", timeoutMillis = 5_000,)
+        composeRule.waitUntilExactlyOneExists(
+            hasText(context.getString(R.string.title_more)),
+            timeoutMillis = 5_000,
+        )
+        composeRule.waitUntilExactlyOneExists(
+            hasText("1 added, 1 already subscribed, 1 failed"),
+            timeoutMillis = 5_000,
+        )
 
         assertNotNull("new HTTPS feed must be added", runBlocking { podcasts.getPodcastByUrl(NEW_URL) })
         assertNull("HTTP feed must not be added before retry", runBlocking { podcasts.getPodcastByUrl(HTTP_URL) })
         assertNull("upgraded HTTPS URL must not exist before retry", runBlocking { podcasts.getPodcastByUrl(UPGRADED_URL) })
 
         val retryLabel = context.getString(R.string.more_failed_feed_retry, HTTP_TITLE)
-        robot.pressDownUntilRowDisplayed(retryLabel)
+        composeRule.pressDownUntilRowDisplayed(retryLabel)
         repeat(15) {
-            val isFocused = (robot.selectedRowCount(retryLabel) > 0)
+            val isFocused = composeRule.onAllNodes(
+                isSelected() and hasAnyDescendant(hasText(retryLabel)),
+                useUnmergedTree = true,
+            ).fetchSemanticsNodes().isNotEmpty()
             if (isFocused) return@repeat
-            robot.pressDirectionDown()
-            robot.waitForIdle()
+            app.dpadDown()
+            app.waitForIdle()
         }
 
         // Confirm the focused failed-feed row with OK to retry with HTTPS upgrade.
-        robot.pressDirectionCenter()
-        robot.waitForIdle()
+        app.dpadCenter()
+        app.waitForIdle()
 
-        robot.awaitExactText("Added $HTTP_TITLE", timeoutMillis = 5_000)
-        robot.awaitAbsentText(retryLabel, timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("Added $HTTP_TITLE"), timeoutMillis = 5_000)
+        composeRule.waitUntilDoesNotExist(hasText(retryLabel), timeoutMillis = 5_000)
         assertNotNull(
             "retrying the HTTP feed must upgrade it to HTTPS and store it in Room",
             runBlocking { podcasts.getPodcastByUrl(UPGRADED_URL) },
@@ -136,16 +149,22 @@ class OpmlImportRetryFlowTest {
 
         // Open Subscriptions via shortcut 3 and verify all three shows are present.
         press(KeyEvent.KEYCODE_3)
-        robot.awaitExactText(context.getString(R.string.title_subscriptions), timeoutMillis = 5_000,)
-        robot.awaitExactText(EXISTING_TITLE, timeoutMillis = 5_000)
-        robot.awaitExactText(NEW_TITLE, timeoutMillis = 5_000)
-        robot.awaitExactText(HTTP_TITLE, timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(
+            hasText(context.getString(R.string.title_subscriptions)),
+            timeoutMillis = 5_000,
+        )
+        composeRule.waitUntilExactlyOneExists(hasText(EXISTING_TITLE), timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText(NEW_TITLE), timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText(HTTP_TITLE), timeoutMillis = 5_000)
 
         // Back unwinds Subscriptions -> More -> Home.
         pressBack()
-        robot.awaitExactText(context.getString(R.string.title_more), timeoutMillis = 5_000,)
+        composeRule.waitUntilExactlyOneExists(
+            hasText(context.getString(R.string.title_more)),
+            timeoutMillis = 5_000,
+        )
         pressBack()
-        robot.awaitExactText("Podcasts", timeoutMillis = 5_000)
+        app.home.awaitLoaded()
     }
 
     private companion object {

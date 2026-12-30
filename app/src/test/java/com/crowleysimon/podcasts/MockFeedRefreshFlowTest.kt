@@ -1,7 +1,17 @@
 package com.crowleysimon.podcasts
 
 import android.view.KeyEvent
-import com.crowleysimon.podcasts.testing.robots.RobotKey
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.pressKey
 import com.crowleysimon.podcasts.data.DownloadRepository
 import com.crowleysimon.podcasts.data.DownloadState
 import com.crowleysimon.podcasts.data.EpisodeRepository
@@ -23,8 +33,8 @@ import com.crowleysimon.podcasts.testing.FakeEpisodeNotifier
 import com.crowleysimon.podcasts.testing.FakeDownloadScheduler
 import com.crowleysimon.podcasts.testing.FakePodcastSearchClient
 import com.crowleysimon.podcasts.testing.MockPodcastNetworkRule
-import com.crowleysimon.podcasts.testing.dispatchKey
 import com.crowleysimon.podcasts.testing.grantNotificationPermission
+import com.crowleysimon.podcasts.testing.robots.PodcastsAppRobot
 import com.crowleysimon.podcasts.work.RefreshRunner
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
@@ -46,7 +56,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import com.crowleysimon.podcasts.testing.robots.MockFeedRefreshFlowRobot
 
 /**
  * The service tier for podcasts: a *real* feed document, fetched over real HTTP by the
@@ -75,7 +84,9 @@ class MockFeedRefreshFlowTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val robot = MockFeedRefreshFlowRobot()
+    val app = PodcastsAppRobot()
+
+    private val composeRule get() = app.composeRule
 
     @Inject
     lateinit var podcasts: PodcastRepository
@@ -172,14 +183,14 @@ class MockFeedRefreshFlowTest {
 
         // The summary the user sees comes from the real runner's real count, and it is on
         // the More screen because that is where Refresh now lives.
-        robot.awaitExactText("2 new · 0 failed", timeoutMillis = 10_000)
+        composeRule.waitUntilExactlyOneExists(hasText("2 new · 0 failed"), timeoutMillis = 10_000)
 
         // Back on the home list the fetched episodes are what the user can act on, newest
         // first. The feed name rides on every row, so the titles are what identify them.
         back()
-        robot.awaitExactText("Served episode two", timeoutMillis = 5_000)
-        robot.assertTextDisplayed("Served episode two")
-        robot.assertTextDisplayed("Served episode one")
+        composeRule.waitUntilExactlyOneExists(hasText("Served episode two"), timeoutMillis = 5_000)
+        composeRule.onNodeWithText("Served episode two").assertIsDisplayed()
+        composeRule.onNodeWithText("Served episode one").assertIsDisplayed()
 
         // The same facts read back out of Room, so a screen that rendered the summary
         // without storing anything could not pass this.
@@ -225,7 +236,7 @@ class MockFeedRefreshFlowTest {
         )
         awaitHome()
         openMoreRow(1, "Refresh now")
-        robot.awaitExactText("1 new · 0 failed", timeoutMillis = 10_000)
+        composeRule.waitUntilExactlyOneExists(hasText("1 new · 0 failed"), timeoutMillis = 10_000)
 
         // The first fetch replayed the seeded absence of an ETag; drop it so the request
         // read below is unambiguously the second, conditional one.
@@ -234,7 +245,7 @@ class MockFeedRefreshFlowTest {
         // Refresh now leaves the More screen open, so the second fetch is the same number
         // key pressed again rather than a fresh trip from Home.
         press(KeyEvent.KEYCODE_1)
-        robot.awaitExactText("0 new · 0 failed", timeoutMillis = 10_000)
+        composeRule.waitUntilExactlyOneExists(hasText("0 new · 0 failed"), timeoutMillis = 10_000)
 
         // The conditional header really went out, which is the point of storing the ETag.
         assertEquals("\"v7\"", network.takeConditionalRequest())
@@ -248,7 +259,7 @@ class MockFeedRefreshFlowTest {
         network.enqueue(status = 503)
         awaitHome()
         openMoreRow(1, "Refresh now")
-        robot.awaitExactText("0 new · 1 failed", timeoutMillis = 10_000)
+        composeRule.waitUntilExactlyOneExists(hasText("0 new · 1 failed"), timeoutMillis = 10_000)
 
         val podcast = runBlocking { podcasts.getPodcast(podcastId)!! }
         assertEquals("error", podcast.lastResult)
@@ -256,8 +267,11 @@ class MockFeedRefreshFlowTest {
 
         // Back on the home list the banner is the user's only sign the refresh failed.
         back()
-        robot.awaitExactText("Some shows failed to refresh — OK to retry", timeoutMillis = 5_000,)
-        robot.assertTextDisplayed("Some shows failed to refresh — OK to retry")
+        composeRule.waitUntilExactlyOneExists(
+            hasText("Some shows failed to refresh — OK to retry"),
+            timeoutMillis = 5_000,
+        )
+        composeRule.onNodeWithText("Some shows failed to refresh — OK to retry").assertIsDisplayed()
     }
 
     @Test
@@ -277,13 +291,13 @@ class MockFeedRefreshFlowTest {
         )
         awaitHome()
         openMoreRow(1, "Refresh now")
-        robot.awaitExactText("2 new · 0 failed", timeoutMillis = 10_000)
+        composeRule.waitUntilExactlyOneExists(hasText("2 new · 0 failed"), timeoutMillis = 10_000)
 
         // Auto-download is the interaction between two features — the refresh pipeline and
         // the download scheduler — and the cap is the show's own count, so exactly the
         // newest episode is handed to the scheduler and the older one is not.
         val scheduler = downloadScheduler as FakeDownloadScheduler
-        robot.waitUntil(timeoutMillis = 5_000) {
+        composeRule.waitUntil(timeoutMillis = 5_000) {
             scheduler.enqueued.isNotEmpty()
         }
         assertEquals(1, scheduler.enqueued.size)
@@ -331,25 +345,28 @@ class MockFeedRefreshFlowTest {
         }
         awaitHome()
         openMoreRow(9, "Search")
-        robot.awaitExactTextInput(timeoutMillis = 5_000)
-        robot.typeIntoTextField("discovered")
-        robot.pressDirectionCenter()
-        robot.awaitExactText("Catalogue Title", timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasSetTextAction(), timeoutMillis = 5_000)
+        composeRule.onNode(hasSetTextAction()).performTextInput("discovered")
+        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        composeRule.waitUntilExactlyOneExists(hasText("Catalogue Title"), timeoutMillis = 5_000)
 
-        robot.clickText("Catalogue Title")
+        composeRule.onNodeWithText("Catalogue Title").performClick()
         // The preview fetched and parsed the served document over real HTTP, and the
         // document's own facts are what the user is shown: two items, not the 99 the
         // catalogue claimed, and the channel's description, which the search result had
         // no field for at all.
-        robot.awaitExactText("2 episodes", timeoutMillis = 10_000)
-        robot.assertTextDisplayed("2 episodes")
-        robot.assertTextDisplayed("A served show")
+        composeRule.waitUntilExactlyOneExists(hasText("2 episodes"), timeoutMillis = 10_000)
+        composeRule.onNodeWithText("2 episodes").assertIsDisplayed()
+        composeRule.onNodeWithText("A served show").assertIsDisplayed()
 
-        robot.clickText("1 Subscribe")
+        composeRule.onNodeWithText("1 Subscribe").performClick()
         // Subscribe opens the show screen and only *then* refreshes, so the episodes land
         // after the route does. Waiting for a row is what makes the Room assertions below
         // about the finished refresh rather than a race with it.
-        robot.awaitExactText("Discovered episode two", timeoutMillis = 10_000,)
+        composeRule.waitUntilExactlyOneExists(
+            hasText("Discovered episode two"),
+            timeoutMillis = 10_000,
+        )
 
         // The refresh replaced the catalogue's placeholder name with the served
         // document's own metadata, and the episodes are real rows, not screen state.
@@ -395,20 +412,17 @@ class MockFeedRefreshFlowTest {
         ),
     )
 
-    private fun awaitHome() {
-        robot.awaitExactText("Podcasts", timeoutMillis = 10_000)
-    }
+    private fun awaitHome() = app.home.awaitLoaded(timeoutMillis = 10_000)
 
-    private fun back() = press(KeyEvent.KEYCODE_BACK)
+    private fun back() = app.back()
 
     private fun press(keyCode: Int) {
-        robot.runOnActivity { dispatchKey(keyCode) }
+        app.pressKey(keyCode)
     }
 
     private fun openMore() {
         awaitHome()
-        press(KeyEvent.KEYCODE_STAR)
-        robot.awaitExactText("More", timeoutMillis = 5_000)
+        app.openMore()
     }
 
     /**
@@ -418,9 +432,9 @@ class MockFeedRefreshFlowTest {
      */
     private fun openMoreRow(number: Int, label: String) {
         openMore()
-        robot.assertTextDisplayed("$number $label", substring = true)
+        composeRule.onNodeWithText("$number $label", substring = true).assertIsDisplayed()
         press(KeyEvent.KEYCODE_0 + number)
-        robot.waitForIdle()
+        composeRule.waitForIdle()
     }
 
     private companion object {

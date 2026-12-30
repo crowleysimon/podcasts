@@ -1,6 +1,12 @@
 package com.crowleysimon.podcasts.ui.screens.nowplaying
 
 import android.content.Context
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.lifecycle.viewModelScope
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -39,7 +45,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import com.crowleysimon.podcasts.testing.robots.NowPlayingMoreScreenRobot
 
 /**
  * NowPlayingMoreScreen had no render test — NowPlayingMoreTest covers the inner
@@ -49,7 +54,7 @@ import com.crowleysimon.podcasts.testing.robots.NowPlayingMoreScreenRobot
 @RunWith(RobolectricTestRunner::class)
 class NowPlayingMoreScreenTest {
     @get:Rule
-    val robot = NowPlayingMoreScreenRobot()
+    val composeRule = createComposeRule()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private lateinit var context: Context
@@ -161,7 +166,7 @@ class NowPlayingMoreScreenTest {
             connection = connection,
             settings = settings,
         ).also { viewModels += it }
-        robot.setContent {
+        composeRule.setContent {
             NowPlayingMoreScreen(
                 onClose = { closed++ },
                 onOpenPodcast = { openedPodcasts += it },
@@ -178,10 +183,13 @@ class NowPlayingMoreScreenTest {
         seedEpisode()
         showScreen()
 
-        robot.awaitExactText(EPISODE_TITLE, substring = true, timeoutMillis = 5_000,)
-        robot.assertTextDisplayed(str(R.string.title_episode_options))
+        composeRule.waitUntilExactlyOneExists(
+            hasText(EPISODE_TITLE, substring = true),
+            timeoutMillis = 5_000,
+        )
+        composeRule.onNodeWithText(str(R.string.title_episode_options)).assertIsDisplayed()
         // ScreenHeader renders the subtitle with a two-space separator.
-        robot.assertTextDisplayed("  $EPISODE_TITLE")
+        composeRule.onNodeWithText("  $EPISODE_TITLE").assertIsDisplayed()
     }
 
     @Test
@@ -189,19 +197,25 @@ class NowPlayingMoreScreenTest {
         seedEpisode()
         showScreen()
 
-        robot.awaitExactText("1 " + str(R.string.episode_action_mark_played), timeoutMillis = 5_000,)
-        robot.assertTextDisplayed("2 " + str(R.string.action_share_episode))
-        robot.assertTextDisplayed("3 " + str(R.string.action_open_episode_page))
-        robot.assertTextDisplayed("4 " + str(R.string.action_go_to_podcast))
+        composeRule.waitUntilExactlyOneExists(
+            hasText("1 " + str(R.string.episode_action_mark_played)),
+            timeoutMillis = 5_000,
+        )
+        composeRule.onNodeWithText("2 " + str(R.string.action_share_episode)).assertIsDisplayed()
+        composeRule.onNodeWithText("3 " + str(R.string.action_open_episode_page)).assertIsDisplayed()
+        composeRule.onNodeWithText("4 " + str(R.string.action_go_to_podcast)).assertIsDisplayed()
     }
 
     @Test
     fun `go to podcast passes the episode's podcast`() {
         seedEpisode()
         showScreen()
-        robot.awaitExactText("4 " + str(R.string.action_go_to_podcast), timeoutMillis = 5_000,)
+        composeRule.waitUntilExactlyOneExists(
+            hasText("4 " + str(R.string.action_go_to_podcast)),
+            timeoutMillis = 5_000,
+        )
 
-        robot.clickText("4 " + str(R.string.action_go_to_podcast))
+        composeRule.onNodeWithText("4 " + str(R.string.action_go_to_podcast)).performClick()
 
         assertEquals(listOf(podcastId), openedPodcasts)
     }
@@ -211,20 +225,31 @@ class NowPlayingMoreScreenTest {
         seedEpisode(link = null)
         showScreen()
 
-        robot.awaitExactText("1 " + str(R.string.episode_action_mark_played), timeoutMillis = 5_000,)
-        robot.assertTextAbsent(str(R.string.action_open_episode_page),
-            substring = true,)
+        composeRule.waitUntilExactlyOneExists(
+            hasText("1 " + str(R.string.episode_action_mark_played)),
+            timeoutMillis = 5_000,
+        )
+        composeRule.onNodeWithText(
+            str(R.string.action_open_episode_page),
+            substring = true,
+        ).assertDoesNotExist()
     }
 
     @Test
     fun `mark played actually flips the episode`() {
         seedEpisode()
         showScreen()
-        robot.awaitExactText("1 " + str(R.string.episode_action_mark_played), timeoutMillis = 5_000,)
+        composeRule.waitUntilExactlyOneExists(
+            hasText("1 " + str(R.string.episode_action_mark_played)),
+            timeoutMillis = 5_000,
+        )
 
-        robot.clickText("1 " + str(R.string.episode_action_mark_played))
+        composeRule.onNodeWithText("1 " + str(R.string.episode_action_mark_played)).performClick()
 
-        robot.awaitExactText("1 " + str(R.string.episode_action_mark_unplayed), timeoutMillis = 5_000,)
+        composeRule.waitUntilExactlyOneExists(
+            hasText("1 " + str(R.string.episode_action_mark_unplayed)),
+            timeoutMillis = 5_000,
+        )
         runBlocking { assertEquals(true, episodes.getEpisode(EPISODE_ID)!!.played) }
     }
 
@@ -232,10 +257,13 @@ class NowPlayingMoreScreenTest {
     fun `the hint bar is hidden on episode options`() {
         seedEpisode()
         showScreen()
-        robot.awaitExactText("1 " + str(R.string.episode_action_mark_played), timeoutMillis = 5_000,)
+        composeRule.waitUntilExactlyOneExists(
+            hasText("1 " + str(R.string.episode_action_mark_played)),
+            timeoutMillis = 5_000,
+        )
 
-        robot.assertTagAbsent("hint-bar")
-        robot.assertTextAbsent(str(R.string.hint_close))
+        composeRule.onNodeWithTag("hint-bar").assertDoesNotExist()
+        composeRule.onNodeWithText(str(R.string.hint_close)).assertDoesNotExist()
     }
 
     @Test
@@ -243,7 +271,7 @@ class NowPlayingMoreScreenTest {
         seedEpisode()
         showScreen(playingEpisodeId = null)
 
-        robot.assertTextAbsent(str(R.string.title_episode_options))
+        composeRule.onNodeWithText(str(R.string.title_episode_options)).assertDoesNotExist()
     }
 
     private companion object {

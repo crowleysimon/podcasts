@@ -2,7 +2,14 @@ package com.crowleysimon.podcasts.ui.screens.downloads
 
 import android.content.Context
 import androidx.compose.material3.MaterialTheme
-import com.crowleysimon.podcasts.testing.robots.RobotKey
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.assertHasNoClickAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.crowleysimon.podcasts.data.DownloadRepository
@@ -39,7 +46,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import com.crowleysimon.podcasts.testing.robots.DownloadsScreenStorageRowRobot
 
 @RunWith(RobolectricTestRunner::class)
 class DownloadsScreenStorageRowTest {
@@ -47,7 +53,7 @@ class DownloadsScreenStorageRowTest {
     val mainDispatcherRule = MainDispatcherRule()
 
     @get:Rule
-    val robot = DownloadsScreenStorageRowRobot()
+    val composeRule = createComposeRule()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val clock = Clock.fixed(Instant.parse("2026-09-13T10:00:00Z"), ZoneId.of("UTC"))
@@ -97,7 +103,7 @@ class DownloadsScreenStorageRowTest {
             settings = settings,
             clock = clock,
         ).also { viewModels += it }
-        robot.setContent {
+        composeRule.setContent {
             MaterialTheme {
                 DownloadsScreen(
                     navigator = navigator,
@@ -106,7 +112,7 @@ class DownloadsScreenStorageRowTest {
                 )
             }
         }
-        robot.awaitExactText("Episode e1", timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("Episode e1"), timeoutMillis = 5_000)
     }
 
     private fun seedEpisode(id: String) {
@@ -171,7 +177,7 @@ class DownloadsScreenStorageRowTest {
         markDownloaded("e1")
 
         setScreen()
-        robot.pressDirectionCenter()
+        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
 
         assertEquals(Screen.Episode("e1"), navigator.current)
     }
@@ -182,8 +188,11 @@ class DownloadsScreenStorageRowTest {
         markDownloaded("e1")
 
         setScreen()
-        robot.awaitExactText("Storage:", substring = true, timeoutMillis = 5_000,)
+        composeRule.waitUntilExactlyOneExists(
+            hasText("Storage:", substring = true),
+            timeoutMillis = 5_000,
+        )
 
-        robot.assertTextHasNoClickAction("Storage:", substring = true)
+        composeRule.onNodeWithText("Storage:", substring = true).assertHasNoClickAction()
     }
 }

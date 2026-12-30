@@ -1,30 +1,32 @@
 package com.crowleysimon.podcasts
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import com.crowleysimon.podcasts.feed.ChapterRefresher
 import com.crowleysimon.podcasts.ui.screens.chapters.ChaptersHeader
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import com.crowleysimon.podcasts.testing.robots.ChaptersHeaderRobot
 
 @RunWith(RobolectricTestRunner::class)
 class ChaptersHeaderTest {
     @get:Rule
-    val robot = ChaptersHeaderRobot()
+    val composeRule = createComposeRule()
 
     @Test
     fun id3SourceIsShownWithItsSpecCasing() {
-        robot.setContent { MaterialTheme { ChaptersHeader("ID3") } }
+        composeRule.setContent { MaterialTheme { ChaptersHeader("ID3") } }
 
-        robot.assertTextDisplayed("ID3", substring = true)
+        composeRule.onNode(hasText("ID3", substring = true)).assertIsDisplayed()
     }
 
     @Test
     fun podcastingSourceIsShownWithItsSpecCasing() {
-        robot.setContent { MaterialTheme { ChaptersHeader(ChapterRefresher.CHAPTER_SOURCE) } }
+        composeRule.setContent { MaterialTheme { ChaptersHeader(ChapterRefresher.CHAPTER_SOURCE) } }
 
-        robot.assertTextDisplayed("Podcasting 2.0", substring = true)
+        composeRule.onNode(hasText("Podcasting 2.0", substring = true)).assertIsDisplayed()
     }
 }

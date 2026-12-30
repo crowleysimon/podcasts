@@ -1,14 +1,18 @@
 package com.crowleysimon.podcasts
 
 import android.content.Context
-import android.view.KeyEvent
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import com.crowleysimon.podcasts.data.DownloadRepository
 import com.crowleysimon.podcasts.data.DownloadState
 import com.crowleysimon.podcasts.data.EpisodeEntity
 import com.crowleysimon.podcasts.data.PodcastRepository
 import com.crowleysimon.podcasts.data.PodcastsDatabase
-import com.crowleysimon.podcasts.testing.dispatchKey
+import com.crowleysimon.podcasts.testing.robots.PodcastsAppRobot
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
@@ -25,7 +29,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import com.crowleysimon.podcasts.testing.robots.DestructiveActionConfirmationFlowRobot
 
 /**
  * Mark all played and a single Delete download are destructive actions that Back
@@ -40,7 +43,9 @@ class DestructiveActionConfirmationFlowTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val robot = DestructiveActionConfirmationFlowRobot()
+    val app = PodcastsAppRobot()
+
+    private val composeRule get() = app.composeRule
 
     @Inject
     lateinit var podcasts: PodcastRepository
@@ -88,46 +93,55 @@ class DestructiveActionConfirmationFlowTest {
     fun cancelLeavesPlayedAndDownloadStateUnchangedUntilConfirmed() {
         openShowOptions()
 
-        robot.clickText("6 Mark all played")
-        robot.awaitExactText(MARK_ALL_MESSAGE, timeoutMillis = 5_000,)
+        composeRule.onNodeWithText("6 Mark all played").performClick()
+        composeRule.waitUntilExactlyOneExists(
+            hasText(MARK_ALL_MESSAGE),
+            timeoutMillis = 5_000,
+        )
         assertEquals("opening the confirmation must not mark anything played", 2, unplayedCount())
 
-        robot.clickDialogText(CANCEL)
-        robot.awaitAbsentText(MARK_ALL_MESSAGE, timeoutMillis = 5_000)
+        composeRule.onNode(
+            hasText(CANCEL) and hasAnyAncestor(isDialog()),
+        ).performClick()
+        composeRule.waitUntilDoesNotExist(hasText(MARK_ALL_MESSAGE), timeoutMillis = 5_000)
         assertEquals("Cancel must leave the unplayed count unchanged", 2, unplayedCount())
 
-        robot.clickText("6 Mark all played")
-        robot.awaitExactText(MARK_ALL_MESSAGE, timeoutMillis = 5_000,)
-        robot.clickDialogText(MARK_ALL_CONFIRM)
-        robot.waitUntil(timeoutMillis = 5_000) {
-            robot.waitForIdle()
+        composeRule.onNodeWithText("6 Mark all played").performClick()
+        composeRule.waitUntilExactlyOneExists(
+            hasText(MARK_ALL_MESSAGE),
+            timeoutMillis = 5_000,
+        )
+        composeRule.onNode(
+            hasText(MARK_ALL_CONFIRM) and hasAnyAncestor(isDialog()),
+        ).performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.waitForIdle()
             unplayedCount() == 0
         }
         assertEquals("confirming Mark all played must clear the unplayed count", 0, unplayedCount())
-        robot.awaitAbsentText(MARK_ALL_MESSAGE, timeoutMillis = 5_000)
+        composeRule.waitUntilDoesNotExist(hasText(MARK_ALL_MESSAGE), timeoutMillis = 5_000)
 
-        press(KeyEvent.KEYCODE_BACK)
-        robot.awaitExactText("Filter: All", timeoutMillis = 5_000)
-        robot.clickText(EPISODE_TITLE, substring = true)
-        robot.awaitExactText("1 Play/Resume", timeoutMillis = 5_000)
+        app.back()
+        app.show.awaitShown()
+        app.episode.openFromList(EPISODE_TITLE)
 
-        robot.clickText("3 Delete download")
-        robot.awaitExactText(DELETE_DOWNLOAD_MESSAGE, timeoutMillis = 5_000,)
+        app.episode.requestDeleteDownload()
         assertEquals(
             "opening the confirmation must keep the download",
             DownloadState.DOWNLOADED.name,
             downloadedState(),
         )
-        robot.clickDialogText(CANCEL)
-        robot.awaitAbsentText(DELETE_DOWNLOAD_MESSAGE, timeoutMillis = 5_000)
+        composeRule.onNode(
+            hasText(CANCEL) and hasAnyAncestor(isDialog()),
+        ).performClick()
+        composeRule.waitUntilDoesNotExist(hasText(DELETE_DOWNLOAD_MESSAGE), timeoutMillis = 5_000)
         assertEquals("Cancel must keep the download state", DownloadState.DOWNLOADED.name, downloadedState())
         assertTrue("Cancel must keep the downloaded file", downloadFile.exists())
 
-        robot.clickText("3 Delete download")
-        robot.awaitExactText(DELETE_DOWNLOAD_MESSAGE, timeoutMillis = 5_000,)
-        robot.clickDialogText(DELETE_DOWNLOAD_CONFIRM)
-        robot.waitUntil(timeoutMillis = 5_000) {
-            robot.waitForIdle()
+        app.episode.requestDeleteDownload()
+        app.episode.confirmDeleteDownload()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.waitForIdle()
             downloadedState() == DownloadState.NONE.name && !downloadFile.exists()
         }
         assertEquals("confirming Delete download must reset the state", DownloadState.NONE.name, downloadedState())
@@ -143,19 +157,8 @@ class DestructiveActionConfirmationFlowTest {
     }
 
     private fun openShowOptions() {
-        robot.awaitExactText("Podcasts", timeoutMillis = 10_000)
-        press(KeyEvent.KEYCODE_STAR)
-        robot.awaitExactText("3 Subscriptions", timeoutMillis = 5_000)
-        robot.clickText("3 Subscriptions")
-        robot.awaitExactText(SHOW_TITLE, timeoutMillis = 5_000)
-        robot.clickText(SHOW_TITLE)
-        robot.awaitExactText("Filter: All", timeoutMillis = 5_000)
-        press(KeyEvent.KEYCODE_STAR)
-        robot.awaitExactText("Show options", timeoutMillis = 5_000)
-    }
-
-    private fun press(keyCode: Int) {
-        robot.runOnActivity { dispatchKey(keyCode) }
+        app.home.awaitLoaded(timeoutMillis = 10_000)
+        app.show.openOptionsFromSubscriptions(SHOW_TITLE)
     }
 
     private fun episode(id: String, title: String) = EpisodeEntity(
@@ -199,6 +202,5 @@ class DestructiveActionConfirmationFlowTest {
         const val MARK_ALL_CONFIRM = "Mark all"
         const val DELETE_DOWNLOAD_MESSAGE =
             "Delete the downloaded audio file? It can be downloaded again."
-        const val DELETE_DOWNLOAD_CONFIRM = "Delete"
     }
 }

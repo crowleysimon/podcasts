@@ -2,7 +2,10 @@ package com.crowleysimon.podcasts
 
 import android.content.Context
 import android.view.KeyEvent
-import com.crowleysimon.podcasts.testing.robots.RobotKey
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import com.crowleysimon.podcasts.data.DownloadState
 import com.crowleysimon.podcasts.data.EpisodeEntity
@@ -12,7 +15,7 @@ import com.crowleysimon.podcasts.data.QueueRepository
 import com.crowleysimon.podcasts.playback.PlaybackConnection
 import com.crowleysimon.podcasts.playback.PlaybackCoordinator
 import com.crowleysimon.podcasts.testing.PlaybackServiceRule
-import com.crowleysimon.podcasts.testing.dispatchKey
+import com.crowleysimon.podcasts.testing.robots.PodcastsAppRobot
 import com.crowleysimon.podcasts.testing.testMp3CodecConfig
 import com.crowleysimon.podcasts.testing.writeSilenceWav
 import dagger.hilt.android.testing.HiltAndroidRule
@@ -35,7 +38,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import com.crowleysimon.podcasts.testing.robots.QueueActionsFlowRobot
 
 /**
  * Queue actions against the real service: OK on an Up Next row promotes and
@@ -57,7 +59,9 @@ class QueueActionsFlowTest {
     val codecs = testMp3CodecConfig()
 
     @get:Rule(order = 3)
-    val robot = QueueActionsFlowRobot()
+    val app = PodcastsAppRobot()
+
+    private val composeRule get() = app.composeRule
 
     @Inject
     lateinit var podcasts: PodcastRepository
@@ -158,17 +162,15 @@ class QueueActionsFlowTest {
     )
 
     private fun press(keyCode: Int) {
-        robot.runOnActivity { dispatchKey(keyCode) }
-        robot.waitForIdle()
+        app.pressKey(keyCode)
+        app.waitForIdle()
     }
 
     private fun navDown(times: Int = 1) {
-        repeat(times) { robot.pressDirectionDown() }
+        repeat(times) { app.dpadDown() }
     }
 
-    private fun navCenter() {
-        robot.pressDirectionCenter()
-    }
+    private fun navCenter() = app.dpadCenter()
 
     private fun startPlaying(id: String) {
         playbackScope.launch { coordinator.playEpisode(id) }
@@ -180,9 +182,9 @@ class QueueActionsFlowTest {
     }
 
     private fun openQueue() {
-        robot.awaitExactText("Podcasts", timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("Podcasts"), timeoutMillis = 5_000)
         press(KeyEvent.KEYCODE_STAR)
-        robot.awaitExactText("2 Queue", timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("2 Queue"), timeoutMillis = 5_000)
         press(KeyEvent.KEYCODE_2)
         check(playbackRule.pumpUntil(timeoutMs = 10_000) { anyNodeWith(QUEUE_MARKER) }) {
             "the Queue screen never opened"
@@ -203,7 +205,7 @@ class QueueActionsFlowTest {
     }
 
     private fun anyNodeWith(text: String): Boolean = runCatching {
-        (robot.textCount(text) > 0)
+        composeRule.onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty()
     }.getOrDefault(false)
 
     private fun order(): List<String> = runBlocking { queue.queueEntries().map { it.episodeId } }
@@ -247,7 +249,7 @@ class QueueActionsFlowTest {
         check(playbackRule.pumpUntil(timeoutMs = 5_000) { anyNodeWith("Remove every episode from the queue?") }) {
             "the clear dialog never opened"
         }
-        robot.clickText("Cancel")
+        composeRule.onNodeWithText("Cancel").performClick()
         check(playbackRule.pumpUntil(timeoutMs = 5_000) { !anyNodeWith("Remove every episode from the queue?") }) {
             "Cancel did not dismiss the dialog"
         }
@@ -258,7 +260,7 @@ class QueueActionsFlowTest {
         check(playbackRule.pumpUntil(timeoutMs = 5_000) { anyNodeWith("Remove every episode from the queue?") }) {
             "the clear dialog did not re-open"
         }
-        robot.clickText("Clear")
+        composeRule.onNodeWithText("Clear").performClick()
         check(playbackRule.pumpUntil(timeoutMs = 10_000) { order().isEmpty() }) {
             "confirming did not empty the queue, got ${order()}"
         }
@@ -276,7 +278,7 @@ class QueueActionsFlowTest {
         openQueue()
         navDown(2)
         openQueueOptions()
-        robot.assertTextDisplayed("1 Play next")
+        composeRule.onNodeWithText("1 Play next").assertIsDisplayed()
 
         press(KeyEvent.KEYCODE_1)
         awaitOrder(listOf(A, C, B))
@@ -328,7 +330,7 @@ class QueueActionsFlowTest {
         check(playbackRule.pumpUntil(timeoutMs = 10_000) { anyNodeWith("1 Play/Resume") }) {
             "Open episode did not reach the episode screen"
         }
-        robot.assertTextDisplayed("Queue episode $C")
+        composeRule.onNodeWithText("Queue episode $C").assertIsDisplayed()
     }
 
     @Test
@@ -342,7 +344,7 @@ class QueueActionsFlowTest {
                 anyNodeWith("2 Mark all played and clear")
             },
         ) { "the whole-queue Queue options never opened" }
-        robot.assertTextDisplayed("2 Mark all played and clear")
+        composeRule.onNodeWithText("2 Mark all played and clear").assertIsDisplayed()
 
         press(KeyEvent.KEYCODE_2)
         check(
@@ -350,7 +352,7 @@ class QueueActionsFlowTest {
                 anyNodeWith("Mark every queued episode played and clear the queue?")
             },
         ) { "the mark-all-played-and-clear confirmation dialog never opened" }
-        robot.clickText("Mark & clear")
+        composeRule.onNodeWithText("Mark & clear").performClick()
         check(playbackRule.pumpUntil(timeoutMs = 10_000) { order().isEmpty() }) {
             "the whole-queue clear did not empty the queue"
         }

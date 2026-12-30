@@ -1,12 +1,18 @@
 package com.crowleysimon.podcasts.ui.components
 
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.Dp
 import com.crowleysimon.family.ui.components.FocusableRow
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import com.crowleysimon.podcasts.data.EpisodeEntity
@@ -19,7 +25,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import com.crowleysimon.podcasts.testing.robots.EpisodeRowNarrowWidthRobot
 
 /**
  * The Home row at the narrow end of the supported range. At 200dp the fixed
@@ -36,13 +41,15 @@ import com.crowleysimon.podcasts.testing.robots.EpisodeRowNarrowWidthRobot
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class EpisodeRowNarrowWidthTest {
     @get:Rule
-    val robot = EpisodeRowNarrowWidthRobot()
+    val composeRule = createComposeRule()
 
     @Test
     fun `the title column keeps at least 120dp at 200dp`() {
         setRow(width = 200.dp)
 
-        val titleColumn = robot.tagBounds("episode-title-column", useUnmergedTree = true)
+        val titleColumn = composeRule
+            .onNodeWithTag("episode-title-column", useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
 
         // 200 - 2*6 outer - 2*6 inner - (40 artwork + 8 gap) = 128dp; the
         // fixed 108dp this replaces fails the floor.
@@ -56,7 +63,9 @@ class EpisodeRowNarrowWidthTest {
     fun `the artwork shrinks to 40dp at 200dp`() {
         setRow(width = 200.dp)
 
-        val artwork = robot.tagBounds("episode-artwork", useUnmergedTree = true)
+        val artwork = composeRule
+            .onNodeWithTag("episode-artwork", useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
 
         assertEquals(40f, artwork.height.value, 1f)
     }
@@ -65,10 +74,15 @@ class EpisodeRowNarrowWidthTest {
     fun `every metadata segment stays on one line inside the row at 200dp`() {
         setRow(width = 200.dp)
 
-        val row = robot.tagBounds("episode-row", useUnmergedTree = true)
+        val row = composeRule
+            .onNodeWithTag("episode-row", useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
 
         listOf("4d", "<1m left", "4:34").forEach { segment ->
-            val bounds = robot.displayedTextBounds(segment, substring = true, useUnmergedTree = true)
+            val node = composeRule
+                .onNodeWithText(segment, substring = true, useUnmergedTree = true)
+            node.assertIsDisplayed()
+            val bounds = node.getUnclippedBoundsInRoot()
             assertTrue(
                 "\"$segment\" escaped the row: $bounds vs $row",
                 bounds.left >= row.left && bounds.right <= row.right,
@@ -85,18 +99,22 @@ class EpisodeRowNarrowWidthTest {
     fun `a 385dp row keeps the wide geometry`() {
         setRow(width = 385.dp)
 
-        val artwork = robot.tagBounds("episode-artwork", useUnmergedTree = true)
+        val artwork = composeRule
+            .onNodeWithTag("episode-artwork", useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
         assertEquals(48f, artwork.height.value, 1f)
 
-        val titleColumn = robot.tagBounds("episode-title-column", useUnmergedTree = true)
+        val titleColumn = composeRule
+            .onNodeWithTag("episode-title-column", useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
         // 385 - 2*8 outer - 2*12 inner - 48 artwork - 12 gap = 285dp with family-ui FocusableRow.
         assertEquals(285f, titleColumn.width.value, 1f)
     }
 
     private fun setRow(width: Dp) {
-        robot.setContent {
+        composeRule.setContent {
             MaterialTheme {
-                Box(modifier = with(robot) { Modifier.strictWidth(width) }) {
+                Box(modifier = Modifier.width(width)) {
                     EpisodeRow(
                         item = EpisodeListItem(
                             episode = EPISODE,

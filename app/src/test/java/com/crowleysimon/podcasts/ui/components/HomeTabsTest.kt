@@ -12,22 +12,34 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import com.crowleysimon.podcasts.testing.robots.RobotKey
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import com.crowleysimon.podcasts.testing.robots.HomeTabsRobot
 
 @RunWith(RobolectricTestRunner::class)
 class HomeTabsTest {
     @get:Rule
-    val robot = HomeTabsRobot()
+    val composeRule = createComposeRule()
 
     private fun setTabs(onSelect: (Int) -> Unit = {}) {
-        robot.setContent {
+        composeRule.setContent {
             MaterialTheme {
                 var selected by remember { mutableIntStateOf(0) }
                 HomeTabs(
@@ -46,8 +58,8 @@ class HomeTabsTest {
     fun `the selected tab is marked and the other is not`() {
         setTabs()
 
-        robot.assertTextSelected("In progress")
-        robot.assertTextNotSelected("New releases")
+        composeRule.onNodeWithText("In progress").assertIsSelected()
+        composeRule.onNodeWithText("New releases").assertIsNotSelected()
     }
 
     @Test
@@ -55,24 +67,24 @@ class HomeTabsTest {
         var selected = -1
         setTabs { selected = it }
 
-        robot.clickText("New releases")
+        composeRule.onNodeWithText("New releases").performClick()
 
         assertEquals(1, selected)
-        robot.assertTextSelected("New releases")
-        robot.assertTextNotSelected("In progress")
+        composeRule.onNodeWithText("New releases").assertIsSelected()
+        composeRule.onNodeWithText("In progress").assertIsNotSelected()
     }
 
     @Test
     fun `the tabs never take d-pad focus`() {
-        val rowFocus = robot.newFocusRequester()
-        robot.setContent {
+        val rowFocus = FocusRequester()
+        composeRule.setContent {
             MaterialTheme {
                 Column(modifier = Modifier.fillMaxSize()) {
                     Text(
                         text = "row",
-                        modifier = with(robot) { Modifier
+                        modifier = Modifier
                             .testTag("row")
-                            .hostFocusRequester(rowFocus) }
+                            .focusRequester(rowFocus)
                             .focusable(),
                     )
                     HomeTabs(
@@ -83,11 +95,11 @@ class HomeTabsTest {
                 }
             }
         }
-        robot.requestFocusFromIdle(rowFocus)
-        robot.waitForIdle()
+        composeRule.runOnIdle { rowFocus.requestFocus() }
+        composeRule.waitForIdle()
 
-        robot.pressDirectionDown()
+        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
 
-        robot.assertTagFocused("row")
+        composeRule.onNodeWithTag("row").assertIsFocused()
     }
 }

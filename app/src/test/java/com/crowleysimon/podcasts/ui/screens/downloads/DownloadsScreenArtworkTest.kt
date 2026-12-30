@@ -2,6 +2,10 @@ package com.crowleysimon.podcasts.ui.screens.downloads
 
 import android.content.Context
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.crowleysimon.podcasts.data.DownloadRepository
@@ -36,7 +40,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import com.crowleysimon.podcasts.testing.robots.DownloadsScreenArtworkRobot
 
 @RunWith(RobolectricTestRunner::class)
 class DownloadsScreenArtworkTest {
@@ -44,7 +47,7 @@ class DownloadsScreenArtworkTest {
     val mainDispatcherRule = MainDispatcherRule()
 
     @get:Rule
-    val robot = DownloadsScreenArtworkRobot()
+    val composeRule = createComposeRule()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val clock = Clock.fixed(Instant.parse("2026-09-13T10:00:00Z"), ZoneId.of("UTC"))
@@ -93,7 +96,7 @@ class DownloadsScreenArtworkTest {
             settings = settings,
             clock = clock,
         ).also { viewModels += it }
-        robot.setContent {
+        composeRule.setContent {
             MaterialTheme {
                 DownloadsScreen(
                     navigator = navigator,
@@ -102,7 +105,7 @@ class DownloadsScreenArtworkTest {
                 )
             }
         }
-        robot.awaitExactText("Episode e1", timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("Episode e1"), timeoutMillis = 5_000)
     }
 
     private fun seedEpisode(
@@ -166,8 +169,8 @@ class DownloadsScreenArtworkTest {
     }
 
     private fun assertFallbackArtwork() {
-        robot.assertTagDisplayed("download-artwork", useUnmergedTree = true)
-        robot.assertTagDisplayed("artwork-placeholder", useUnmergedTree = true)
+        composeRule.onNodeWithTag("download-artwork", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("artwork-placeholder", useUnmergedTree = true).assertIsDisplayed()
     }
 
     @Test
@@ -207,8 +210,8 @@ class DownloadsScreenArtworkTest {
 
         setScreen()
 
-        robot.assertTagDisplayed("download-artwork", useUnmergedTree = true)
-        robot.assertTagAbsent("artwork-placeholder", useUnmergedTree = true)
+        composeRule.onNodeWithTag("download-artwork", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("artwork-placeholder", useUnmergedTree = true).assertDoesNotExist()
     }
 
     @Test
@@ -218,7 +221,7 @@ class DownloadsScreenArtworkTest {
 
         setScreen()
 
-        robot.assertTagDisplayed("download-artwork", useUnmergedTree = true)
-        robot.assertTagAbsent("artwork-placeholder", useUnmergedTree = true)
+        composeRule.onNodeWithTag("download-artwork", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("artwork-placeholder", useUnmergedTree = true).assertDoesNotExist()
     }
 }

@@ -2,6 +2,18 @@ package com.crowleysimon.podcasts
 
 import android.content.Context
 import android.view.KeyEvent
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.printToString
+import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import com.crowleysimon.podcasts.data.ChapterRepository
 import com.crowleysimon.podcasts.data.DownloadRepository
@@ -17,8 +29,9 @@ import com.crowleysimon.podcasts.network.PodcastSearchResult
 import com.crowleysimon.podcasts.playback.PlaybackConnection
 import com.crowleysimon.podcasts.settings.SettingsStore
 import com.crowleysimon.podcasts.testing.PlaybackServiceRule
-import com.crowleysimon.podcasts.testing.dispatchKey
 import com.crowleysimon.podcasts.testing.nextStartedIntent
+import com.crowleysimon.podcasts.testing.pressDownUntilRowDisplayed
+import com.crowleysimon.podcasts.testing.robots.PodcastsAppRobot
 import com.crowleysimon.podcasts.testing.testMp3CodecConfig
 import com.crowleysimon.podcasts.testing.writeSilenceWav
 import dagger.hilt.android.testing.HiltAndroidRule
@@ -41,7 +54,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import com.crowleysimon.podcasts.testing.robots.RouteSurfaceFlowRobot
 
 /**
  * Every route in the app, reached through the real `MainActivity` and the real
@@ -77,7 +89,9 @@ class RouteSurfaceFlowTest {
     val codecs = testMp3CodecConfig()
 
     @get:Rule(order = 3)
-    val robot = RouteSurfaceFlowRobot()
+    val app = PodcastsAppRobot()
+
+    private val composeRule get() = app.composeRule
 
     @Inject
     lateinit var podcasts: PodcastRepository
@@ -234,22 +248,21 @@ class RouteSurfaceFlowTest {
      * `waitForIdle` would sit on the looper those coroutines need.
      */
     private fun press(keyCode: Int) {
-        robot.runOnActivity { dispatchKey(keyCode) }
+        app.pressKey(keyCode)
     }
 
     /** Whether any node with this text is in the tree, without throwing if none. */
     private fun anyNodeWith(text: String): Boolean = runCatching {
-        (robot.textCount(text) > 0)
+        composeRule.onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty()
     }.getOrDefault(false)
 
-    private fun back() = press(KeyEvent.KEYCODE_BACK)
+    private fun back() = app.back()
 
     private fun more() = press(KeyEvent.KEYCODE_STAR)
 
     private fun openMore() {
-        robot.awaitExactText("Podcasts", timeoutMillis = 5_000)
-        more()
-        robot.awaitExactText("More", timeoutMillis = 5_000)
+        app.home.awaitLoaded()
+        app.openMore()
     }
 
     /** A row on the More screen, entered by its number key as a keypad user would. */
@@ -261,18 +274,21 @@ class RouteSurfaceFlowTest {
      */
     private fun openMoreRow(number: Int, label: String) {
         openMore()
-        robot.assertTextDisplayed("$number $label", substring = true)
+        composeRule.onNodeWithText("$number $label", substring = true).assertIsDisplayed()
         press(KeyEvent.KEYCODE_0 + number)
         // The numbered label is unique to the More screen, so once it is gone the
         // destination has taken over. Without this, the next assertion could be
         // reading the More screen's own row and pass without navigating.
-        robot.awaitAbsentText("$number $label", substring = true, timeoutMillis = 5_000,)
+        composeRule.waitUntilDoesNotExist(
+            hasText("$number $label", substring = true),
+            timeoutMillis = 5_000,
+        )
     }
 
     private fun openEpisode() {
         waitForHomeRow(EPISODE_TITLE)
         press(KeyEvent.KEYCODE_DPAD_CENTER)
-        robot.awaitExactText("1 Play/Resume", timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("1 Play/Resume"), timeoutMillis = 5_000)
     }
 
     /**
@@ -286,9 +302,9 @@ class RouteSurfaceFlowTest {
             playbackRule.pumpUntil(timeoutMs = 10_000) { anyNodeWith(title) },
         ) {
             "the home list never showed $title; tree=\n" +
-                runCatching { robot.rootSemanticsTree() }.getOrDefault("<none>")
+                runCatching { composeRule.onRoot().printToString() }.getOrDefault("<none>")
         }
-        robot.pressDownUntilRowDisplayed(title, maxPresses = MAX_HOME_PRESSES)
+        composeRule.pressDownUntilRowDisplayed(title, maxPresses = MAX_HOME_PRESSES)
     }
 
     // ------------------------------------------------------------------- home
@@ -304,17 +320,17 @@ class RouteSurfaceFlowTest {
         }
         // A started episode makes In progress the default tab, so the app opens
         // there; Right is what reaches the other one.
-        robot.awaitExactText(IN_PROGRESS_TITLE, timeoutMillis = 5_000)
-        robot.assertTextSelected("In progress")
-        robot.assertTextNotSelected("New releases")
+        composeRule.waitUntilExactlyOneExists(hasText(IN_PROGRESS_TITLE), timeoutMillis = 5_000)
+        composeRule.onNodeWithText("In progress").assertIsSelected()
+        composeRule.onNodeWithText("New releases").assertIsNotSelected()
         // The In progress tab lists only the started episode, which is what makes
         // the two tabs mean different things.
-        robot.assertTextAbsent(EPISODE_TITLE)
+        composeRule.onNodeWithText(EPISODE_TITLE).assertDoesNotExist()
 
         press(KeyEvent.KEYCODE_DPAD_RIGHT)
 
-        robot.assertTextSelected("New releases")
-        robot.assertTextNotSelected("In progress")
+        composeRule.onNodeWithText("New releases").assertIsSelected()
+        composeRule.onNodeWithText("In progress").assertIsNotSelected()
         waitForHomeRow(EPISODE_TITLE)
     }
 
@@ -329,10 +345,10 @@ class RouteSurfaceFlowTest {
         }
         openMoreRow(2, "Queue")
 
-        robot.assertTextDisplayed("3 episodes", substring = true)
-        robot.assertTextDisplayed(EPISODE_TITLE, substring = true)
-        robot.assertTextDisplayed("Queue row one")
-        robot.assertTextDisplayed("Queue row two")
+        composeRule.onNodeWithText("3 episodes", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText(EPISODE_TITLE, substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Queue row one").assertIsDisplayed()
+        composeRule.onNodeWithText("Queue row two").assertIsDisplayed()
         assertEquals(
             "the screen must be showing the persisted order, not a local copy",
             listOf(EPISODE_ID, "q1", "q2"),
@@ -348,30 +364,33 @@ class RouteSurfaceFlowTest {
         // row because the connection is live, which is also the label the
         // Queue options header repeats back — so matching it pins the cursor to
         // the row whose id the options screen must then act on.
-        robot.awaitExactText("Now playing: $EPISODE_TITLE", timeoutMillis = 10_000,)
+        composeRule.waitUntilExactlyOneExists(
+            hasText("Now playing: $EPISODE_TITLE"),
+            timeoutMillis = 10_000,
+        )
 
         // Star on a focused row carries that row's id into Queue options, which is
         // the whole reason the screen's key override exists.
         more()
-        robot.awaitExactText("Queue options", timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("Queue options"), timeoutMillis = 5_000)
         // The per-row actions are the evidence the override carried the id: this
         // screen falls back to Clear/Mark-all when it has no episode, and shows
         // these six only when it does.
-        robot.assertTextDisplayed("1 Play next")
-        robot.assertTextDisplayed("2 Move up")
-        robot.assertTextDisplayed("3 Move down")
-        robot.assertTextDisplayed("4 Remove")
-        robot.assertTextDisplayed("5 Add to top")
-        robot.assertTextDisplayed("6 Open episode")
+        composeRule.onNodeWithText("1 Play next").assertIsDisplayed()
+        composeRule.onNodeWithText("2 Move up").assertIsDisplayed()
+        composeRule.onNodeWithText("3 Move down").assertIsDisplayed()
+        composeRule.onNodeWithText("4 Remove").assertIsDisplayed()
+        composeRule.onNodeWithText("5 Add to top").assertIsDisplayed()
+        composeRule.onNodeWithText("6 Open episode").assertIsDisplayed()
 
         // Remove is the assertion that matters: it must remove the row the
         // options screen was opened on, in the persisted queue.
-        robot.clickText("4 Remove")
+        composeRule.onNodeWithText("4 Remove").performClick()
         back()
-        robot.waitUntil(timeoutMillis = 5_000) {
+        composeRule.waitUntil(timeoutMillis = 5_000) {
             // The condition reads Room, not a node, so it does not pump the looper;
             // neither the "4 Remove" click nor back() idles afterwards. Keep the pump.
-            robot.waitForIdle()
+            composeRule.waitForIdle()
             runBlocking { queue.queueEntries().isEmpty() }
         }
         assertTrue(
@@ -384,14 +403,14 @@ class RouteSurfaceFlowTest {
     fun queueMoreWithNoEpisodeSelectedFallsBackToTheWholeQueueActions() {
         runBlocking { queue.enqueue(EPISODE_ID) }
         openMoreRow(2, "Queue")
-        robot.awaitExactText("Now playing: $EPISODE_TITLE", timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("Now playing: $EPISODE_TITLE"), timeoutMillis = 5_000)
         // The clear row has no episode to pass, so the screen must still work.
         press(KeyEvent.KEYCODE_DPAD_DOWN)
         more()
-        robot.awaitExactText("Queue options", timeoutMillis = 5_000)
-        robot.assertTextDisplayed("1 Clear queue")
-        robot.assertTextDisplayed("2 Mark all played and clear")
-        robot.assertTextAbsent("1 Play next")
+        composeRule.waitUntilExactlyOneExists(hasText("Queue options"), timeoutMillis = 5_000)
+        composeRule.onNodeWithText("1 Clear queue").assertIsDisplayed()
+        composeRule.onNodeWithText("2 Mark all played and clear").assertIsDisplayed()
+        composeRule.onNodeWithText("1 Play next").assertDoesNotExist()
     }
 
     // ------------------------------------------------ show, show more, filters
@@ -399,46 +418,46 @@ class RouteSurfaceFlowTest {
     @Test
     fun theShowScreenOpensFromSubscriptionsAndItsFilterCycles() {
         openMoreRow(3, "Subscriptions")
-        robot.awaitExactText(SHOW_TITLE, timeoutMillis = 5_000)
-        robot.clickText(SHOW_TITLE)
+        composeRule.waitUntilExactlyOneExists(hasText(SHOW_TITLE), timeoutMillis = 5_000)
+        composeRule.onNodeWithText(SHOW_TITLE).performClick()
 
-        robot.awaitExactText("Filter: All", timeoutMillis = 5_000)
-        robot.assertTextDisplayed(EPISODE_TITLE, substring = true)
-        robot.assertTextDisplayed("1 episode", substring = true)
+        composeRule.waitUntilExactlyOneExists(hasText("Filter: All"), timeoutMillis = 5_000)
+        composeRule.onNodeWithText(EPISODE_TITLE, substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("1 episode", substring = true).assertIsDisplayed()
 
         // The filter sits above the list, so Up from row one reaches it: the
         // documented exception to list wrap. Right cycles it, and each step must
         // show its own label rather than staying on All.
         press(KeyEvent.KEYCODE_DPAD_UP)
-        robot.assertTextDisplayed("Filter: All")
+        composeRule.onNodeWithText("Filter: All").assertIsDisplayed()
         press(KeyEvent.KEYCODE_DPAD_RIGHT)
-        robot.awaitExactText("Filter: Unplayed", timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("Filter: Unplayed"), timeoutMillis = 5_000)
         press(KeyEvent.KEYCODE_DPAD_CENTER)
-        robot.awaitExactText("Filter: Downloaded", timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("Filter: Downloaded"), timeoutMillis = 5_000)
         press(KeyEvent.KEYCODE_DPAD_CENTER)
-        robot.awaitExactText("Filter: All", timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("Filter: All"), timeoutMillis = 5_000)
     }
 
     @Test
     fun showMoreOffersItsActionsAndTogglesNotifyInRoom() {
         openMoreRow(3, "Subscriptions")
-        robot.awaitExactText(SHOW_TITLE, timeoutMillis = 5_000)
-        robot.clickText(SHOW_TITLE)
+        composeRule.waitUntilExactlyOneExists(hasText(SHOW_TITLE), timeoutMillis = 5_000)
+        composeRule.onNodeWithText(SHOW_TITLE).performClick()
         waitForHomeRow(EPISODE_TITLE)
 
         more()
-        robot.awaitExactText("Show options", timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("Show options"), timeoutMillis = 5_000)
         // ScreenHeader renders the subtitle with two leading spaces, hence substring.
-        robot.assertTextDisplayed(SHOW_TITLE, substring = true)
-        robot.assertTextDisplayed("1 Refresh this show")
-        robot.assertTextDisplayed("3 Notify new episodes: On")
-        robot.assertTextDisplayed("7 Unsubscribe")
+        composeRule.onNodeWithText(SHOW_TITLE, substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("1 Refresh this show").assertIsDisplayed()
+        composeRule.onNodeWithText("3 Notify new episodes: On").assertIsDisplayed()
+        composeRule.onNodeWithText("7 Unsubscribe").assertIsDisplayed()
 
         val before = runBlocking { podcasts.getPodcast(podcastId)!!.notifyNewEpisodes }
-        robot.clickText("3 Notify new episodes: On")
-        robot.waitUntil(timeoutMillis = 5_000) {
+        composeRule.onNodeWithText("3 Notify new episodes: On").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
             // Room read of the persisted notify flag; the options-row click does not pump.
-            robot.waitForIdle()
+            composeRule.waitForIdle()
             runBlocking { podcasts.getPodcast(podcastId)!!.notifyNewEpisodes } != before
         }
         assertEquals(
@@ -454,36 +473,36 @@ class RouteSurfaceFlowTest {
     fun theEpisodeScreenListsItsActionsAndMarkPlayedReachesRoom() {
         openEpisode()
 
-        robot.assertTextDisplayed("1 Play/Resume")
-        robot.assertTextDisplayed("2 Add to queue")
+        composeRule.onNodeWithText("1 Play/Resume").assertIsDisplayed()
+        composeRule.onNodeWithText("2 Add to queue").assertIsDisplayed()
         // The subject is seeded as downloaded, so its row offers the delete.
-        robot.assertTextDisplayed("3 Delete download")
-        robot.assertTextDisplayed("4 Mark played")
+        composeRule.onNodeWithText("3 Delete download").assertIsDisplayed()
+        composeRule.onNodeWithText("4 Mark played").assertIsDisplayed()
 
-        robot.clickText("4 Mark played")
+        composeRule.onNodeWithText("4 Mark played").performClick()
 
-        robot.waitUntil(timeoutMillis = 5_000) {
+        composeRule.waitUntil(timeoutMillis = 5_000) {
             // Room read of the played flag; the row click does not pump after injecting.
-            robot.waitForIdle()
+            composeRule.waitForIdle()
             runBlocking { database.podcastDao().getEpisode(EPISODE_ID)?.played == true }
         }
         // The Room write can land before the row recomposes, so order the label
         // assertion against the UI itself rather than the store.
-        robot.awaitExactText("4 Mark unplayed", timeoutMillis = 5_000)
-        robot.assertTextDisplayed("4 Mark unplayed")
+        composeRule.waitUntilExactlyOneExists(hasText("4 Mark unplayed"), timeoutMillis = 5_000)
+        composeRule.onNodeWithText("4 Mark unplayed").assertIsDisplayed()
     }
 
     @Test
     fun chaptersAreListedOnTheEpisodeScreenFromTheRealChapterRows() {
         openEpisode()
         // Chapters are appended after the action rows, so Down reaches them.
-        robot.pressDownUntilRowDisplayed("1. Opening")
+        composeRule.pressDownUntilRowDisplayed("1. Opening")
 
         // Chapters sit under the show-notes section header, which is uppercased.
-        robot.assertTextDisplayed("SHOW NOTES")
-        robot.assertTextDisplayed("1. Opening")
-        robot.assertTextDisplayed("2. Middle")
-        robot.assertTextDisplayed("3. Closing")
+        composeRule.onNodeWithText("SHOW NOTES").assertIsDisplayed()
+        composeRule.onNodeWithText("1. Opening").assertIsDisplayed()
+        composeRule.onNodeWithText("2. Middle").assertIsDisplayed()
+        composeRule.onNodeWithText("3. Closing").assertIsDisplayed()
     }
 
     @Test
@@ -504,21 +523,21 @@ class RouteSurfaceFlowTest {
         openEpisode()
         // Actions are play, queue, delete download, mark, share, move to top,
         // then Links, so the Links row is the seventh.
-        robot.pressDownUntilRowDisplayed("7 Links (1)")
+        composeRule.pressDownUntilRowDisplayed("7 Links (1)")
 
-        robot.clickText("7 Links (1)")
-        robot.awaitExactText("Deep link", timeoutMillis = 5_000)
+        composeRule.onNodeWithText("7 Links (1)").performClick()
+        composeRule.waitUntilExactlyOneExists(hasText("Deep link"), timeoutMillis = 5_000)
         // The header subtitle is the plural "1 found", with the two leading
         // spaces ScreenHeader always adds.
-        robot.assertTextDisplayed("1 found", substring = true)
-        robot.assertTextDisplayed("https://example.com/deep", substring = true)
+        composeRule.onNodeWithText("1 found", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("https://example.com/deep", substring = true).assertIsDisplayed()
 
-        robot.clickText("Deep link")
-        robot.waitForIdle()
+        composeRule.onNodeWithText("Deep link").performClick()
+        composeRule.waitForIdle()
         assertEquals(
             "the link must open in the system browser, not in-app",
             "https://example.com/deep",
-            robot.nextStartedIntent()?.data?.toString(),
+            composeRule.activity.nextStartedIntent()?.data?.toString(),
         )
     }
 
@@ -526,49 +545,49 @@ class RouteSurfaceFlowTest {
 
     @Test
     fun theEmptyNowPlayingScreenIsReachableAndSaysSo() {
-        robot.awaitExactText("Podcasts", timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("Podcasts"), timeoutMillis = 5_000)
         press(KeyEvent.KEYCODE_POUND)
-        robot.awaitExactText("Now Playing", timeoutMillis = 5_000)
-        robot.assertTextDisplayed("Nothing is playing")
+        composeRule.waitUntilExactlyOneExists(hasText("Now Playing"), timeoutMillis = 5_000)
+        composeRule.onNodeWithText("Nothing is playing").assertIsDisplayed()
         back()
-        robot.awaitExactText("Podcasts", timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("Podcasts"), timeoutMillis = 5_000)
     }
 
     @Test
     fun theNowPlayingPillarsOpenTheSpeedAndSleepPickers() {
         startPlaybackFromTheEpisodeScreen()
 
-        robot.pressDownUntilRowDisplayed("Speed: 1.0×")
-        robot.clickText("Speed: 1.0×")
-        robot.awaitExactText("Playback speed", timeoutMillis = 5_000)
-        robot.assertTextDisplayed("0.9×")
-        robot.assertTextDisplayed("1.0×")
+        composeRule.pressDownUntilRowDisplayed("Speed: 1.0×")
+        composeRule.onNodeWithText("Speed: 1.0×").performClick()
+        composeRule.waitUntilExactlyOneExists(hasText("Playback speed"), timeoutMillis = 5_000)
+        composeRule.onNodeWithText("0.9×").assertIsDisplayed()
+        composeRule.onNodeWithText("1.0×").assertIsDisplayed()
         back()
-        robot.awaitExactText("Now Playing", timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("Now Playing"), timeoutMillis = 5_000)
 
-        robot.pressDownUntilRowDisplayed("Sleep: Off")
-        robot.clickText("Sleep: Off")
-        robot.awaitExactText("Sleep timer", timeoutMillis = 5_000)
-        robot.assertTextDisplayed("Current: Off", substring = true)
-        robot.assertTextDisplayed("5 min")
+        composeRule.pressDownUntilRowDisplayed("Sleep: Off")
+        composeRule.onNodeWithText("Sleep: Off").performClick()
+        composeRule.waitUntilExactlyOneExists(hasText("Sleep timer"), timeoutMillis = 5_000)
+        composeRule.onNodeWithText("Current: Off", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("5 min").assertIsDisplayed()
         // The active preset is marked, which is the only way to tell it apart.
-        robot.assertDescribedTextDisplayed("Off", "Selected")
-        robot.assertTextDisplayed("End of episode")
+        composeRule.onNode(hasText("Off") and hasContentDescription("Selected")).assertIsDisplayed()
+        composeRule.onNodeWithText("End of episode").assertIsDisplayed()
     }
 
     @Test
     fun theSpeedPickerPersistsTheChosenSpeed() {
         startPlaybackFromTheEpisodeScreen()
 
-        robot.pressDownUntilRowDisplayed("Speed: 1.0×")
-        robot.clickText("Speed: 1.0×")
-        robot.awaitExactText("Playback speed", timeoutMillis = 5_000)
+        composeRule.pressDownUntilRowDisplayed("Speed: 1.0×")
+        composeRule.onNodeWithText("Speed: 1.0×").performClick()
+        composeRule.waitUntilExactlyOneExists(hasText("Playback speed"), timeoutMillis = 5_000)
 
-        robot.clickText("1.5×")
+        composeRule.onNodeWithText("1.5×").performClick()
 
-        robot.waitUntil(timeoutMillis = 5_000) {
+        composeRule.waitUntil(timeoutMillis = 5_000) {
             // Room read of the per-episode speed override; the picker click does not pump.
-            robot.waitForIdle()
+            composeRule.waitForIdle()
             runBlocking { database.podcastDao().getEpisode(EPISODE_ID)?.speedOverride } == 1.5f
         }
         assertEquals(
@@ -576,7 +595,7 @@ class RouteSurfaceFlowTest {
             1.5f,
             runBlocking { database.podcastDao().getEpisode(EPISODE_ID)?.speedOverride },
         )
-        robot.awaitExactText("Speed: 1.5×", timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("Speed: 1.5×"), timeoutMillis = 5_000)
     }
 
     @Test
@@ -584,15 +603,15 @@ class RouteSurfaceFlowTest {
         startPlaybackFromTheEpisodeScreen()
 
         more()
-        robot.awaitExactText("Episode options", timeoutMillis = 5_000)
-        robot.assertTextDisplayed(EPISODE_TITLE, substring = true)
-        robot.assertTextDisplayed("1 Mark played")
-        robot.assertTextDisplayed("2 Share episode")
-        robot.assertTextDisplayed("3 Open episode page")
+        composeRule.waitUntilExactlyOneExists(hasText("Episode options"), timeoutMillis = 5_000)
+        composeRule.onNodeWithText(EPISODE_TITLE, substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("1 Mark played").assertIsDisplayed()
+        composeRule.onNodeWithText("2 Share episode").assertIsDisplayed()
+        composeRule.onNodeWithText("3 Open episode page").assertIsDisplayed()
 
         back()
-        robot.awaitExactText("Now Playing", timeoutMillis = 5_000)
-        robot.assertTextAbsent("Episode options")
+        composeRule.waitUntilExactlyOneExists(hasText("Now Playing"), timeoutMillis = 5_000)
+        composeRule.onNodeWithText("Episode options").assertDoesNotExist()
     }
 
     @Test
@@ -602,14 +621,14 @@ class RouteSurfaceFlowTest {
         more()
         check(playbackRule.pumpUntil(timeoutMs = 10_000) { anyNodeWith("Episode options") }) {
             "Episode options did not open; tree=\n" +
-                runCatching { robot.rootSemanticsTree() }.getOrDefault("<none>")
+                runCatching { composeRule.onRoot().printToString() }.getOrDefault("<none>")
         }
         check(playbackRule.pumpUntil(timeoutMs = 5_000) { anyNodeWith("4 Go to podcast") }) {
             "Episode options did not offer Go to podcast; tree=\n" +
-                runCatching { robot.rootSemanticsTree() }.getOrDefault("<none>")
+                runCatching { composeRule.onRoot().printToString() }.getOrDefault("<none>")
         }
 
-        robot.clickText("4 Go to podcast")
+        composeRule.onNodeWithText("4 Go to podcast").performClick()
 
         check(
             playbackRule.pumpUntil(timeoutMs = 10_000) {
@@ -617,7 +636,7 @@ class RouteSurfaceFlowTest {
             },
         ) {
             "Go to podcast did not open the show screen; tree=\n" +
-                runCatching { robot.rootSemanticsTree() }.getOrDefault("<none>")
+                runCatching { composeRule.onRoot().printToString() }.getOrDefault("<none>")
         }
         assertTrue(
             "the episode options screen must close when opening the show",
@@ -629,13 +648,13 @@ class RouteSurfaceFlowTest {
     fun thePlayerRoutesToTheChaptersScreenForThePlayingEpisode() {
         startPlaybackFromTheEpisodeScreen()
 
-        robot.awaitExactText("Chapters (3)", timeoutMillis = 5_000)
-        robot.clickText("Chapters (3)")
+        composeRule.waitUntilExactlyOneExists(hasText("Chapters (3)"), timeoutMillis = 5_000)
+        composeRule.onNodeWithText("Chapters (3)").performClick()
 
-        robot.awaitExactText("Opening", timeoutMillis = 5_000)
-        robot.assertTextDisplayed("Podcasting 2.0", substring = true)
-        robot.assertTextDisplayed("Middle")
-        robot.assertTextDisplayed("0:30", substring = true)
+        composeRule.waitUntilExactlyOneExists(hasText("Opening"), timeoutMillis = 5_000)
+        composeRule.onNodeWithText("Podcasting 2.0", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Middle").assertIsDisplayed()
+        composeRule.onNodeWithText("0:30", substring = true).assertIsDisplayed()
     }
 
     // ------------------------------------------------------------ search, preview
@@ -656,16 +675,16 @@ class RouteSurfaceFlowTest {
                 ),
             )
         openMoreRow(9, "Search")
-        robot.awaitExactTextInput(timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasSetTextAction(), timeoutMillis = 5_000)
         // The field takes focus on entry so the keypad can type, and OK from the
         // field runs the search.
-        robot.assertTextDisplayed("Search: ", substring = true)
-        robot.typeIntoTextField("route")
+        composeRule.onNodeWithText("Search: ", substring = true).assertIsDisplayed()
+        composeRule.onNode(hasSetTextAction()).performTextInput("route")
         press(KeyEvent.KEYCODE_DPAD_CENTER)
 
-        robot.awaitExactText("Route Show", timeoutMillis = 5_000)
-        robot.assertTextDisplayed("Route Author")
-        robot.assertTextDisplayed("Tech", substring = true)
+        composeRule.waitUntilExactlyOneExists(hasText("Route Show"), timeoutMillis = 5_000)
+        composeRule.onNodeWithText("Route Author").assertIsDisplayed()
+        composeRule.onNodeWithText("Tech", substring = true).assertIsDisplayed()
     }
 
     @Test
@@ -684,17 +703,17 @@ class RouteSurfaceFlowTest {
                 ),
             )
         openMoreRow(9, "Search")
-        robot.awaitExactTextInput(timeoutMillis = 5_000)
-        robot.typeIntoTextField("route")
+        composeRule.waitUntilExactlyOneExists(hasSetTextAction(), timeoutMillis = 5_000)
+        composeRule.onNode(hasSetTextAction()).performTextInput("route")
         press(KeyEvent.KEYCODE_DPAD_CENTER)
-        robot.awaitExactText("Route Show", timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("Route Show"), timeoutMillis = 5_000)
 
-        robot.clickText("Route Show")
+        composeRule.onNodeWithText("Route Show").performClick()
 
-        robot.awaitExactText("1 Subscribe", timeoutMillis = 5_000)
-        robot.assertTextDisplayed("Preview")
-        robot.assertTextDisplayed("2 Open website")
-        robot.assertTextDisplayed("3 Share feed URL")
+        composeRule.waitUntilExactlyOneExists(hasText("1 Subscribe"), timeoutMillis = 5_000)
+        composeRule.onNodeWithText("Preview").assertIsDisplayed()
+        composeRule.onNodeWithText("2 Open website").assertIsDisplayed()
+        composeRule.onNodeWithText("3 Share feed URL").assertIsDisplayed()
     }
 
     // --------------------------------------------- add url, downloads, more
@@ -702,14 +721,17 @@ class RouteSurfaceFlowTest {
     @Test
     fun addUrlRejectsANonHttpsFeedWithAVisibleReason() {
         openMoreRow(5, "Add by URL")
-        robot.awaitExactText("URL: ", substring = true, timeoutMillis = 5_000)
-        robot.assertTextDisplayed("URL: ", substring = true)
+        composeRule.waitUntilExactlyOneExists(hasText("URL: ", substring = true), timeoutMillis = 5_000)
+        composeRule.onNodeWithText("URL: ", substring = true).assertIsDisplayed()
 
-        robot.typeIntoTextField("http://insecure.example/feed")
+        composeRule.onNode(hasSetTextAction()).performTextInput("http://insecure.example/feed")
         press(KeyEvent.KEYCODE_DPAD_CENTER)
 
-        robot.awaitExactText("Only https feeds are supported", timeoutMillis = 5_000,)
-        robot.assertTextDisplayed("Only https feeds are supported")
+        composeRule.waitUntilExactlyOneExists(
+            hasText("Only https feeds are supported"),
+            timeoutMillis = 5_000,
+        )
+        composeRule.onNodeWithText("Only https feeds are supported").assertIsDisplayed()
         assertEquals(
             "a rejected URL must not be subscribed",
             null,
@@ -728,20 +750,20 @@ class RouteSurfaceFlowTest {
             downloads.markDownloaded("d1", file.absolutePath, 64)
         }
         openMoreRow(4, "Downloads")
-        robot.awaitExactText("Downloaded one", timeoutMillis = 5_000)
-        robot.assertTextDisplayed("Downloaded one")
+        composeRule.waitUntilExactlyOneExists(hasText("Downloaded one"), timeoutMillis = 5_000)
+        composeRule.onNodeWithText("Downloaded one").assertIsDisplayed()
         assertEquals(
             DownloadState.DOWNLOADED.name,
             runBlocking { database.podcastDao().getEpisode("d1")?.downloadState },
         )
 
         more()
-        robot.awaitExactText("Downloads options", timeoutMillis = 5_000)
-        robot.assertTextDisplayed("1 Auto-cleanup played downloads: On")
-        robot.assertTextDisplayed("2 Delete all downloads")
+        composeRule.waitUntilExactlyOneExists(hasText("Downloads options"), timeoutMillis = 5_000)
+        composeRule.onNodeWithText("1 Auto-cleanup played downloads: On").assertIsDisplayed()
+        composeRule.onNodeWithText("2 Delete all downloads").assertIsDisplayed()
 
         back()
-        robot.awaitExactText("Downloaded one", timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("Downloaded one"), timeoutMillis = 5_000)
     }
 
     // ---------------------------------------------------------------- settings
@@ -749,26 +771,33 @@ class RouteSurfaceFlowTest {
     @Test
     fun theSettingsListIsReachableAndReachesTheLicenceScreens() {
         openMoreRow(8, "Settings")
-        robot.awaitExactText("Theme: ", substring = true, timeoutMillis = 5_000)
-        robot.assertTextDisplayed("Theme: ", substring = true)
-        robot.assertTextDisplayed("Skip back: 10 s", substring = true)
-        robot.assertTextDisplayed("Skip forward: 30 s", substring = true)
+        composeRule.waitUntilExactlyOneExists(hasText("Theme: ", substring = true), timeoutMillis = 5_000)
+        composeRule.onNodeWithText("Theme: ", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Skip back: 10 s", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Skip forward: 30 s", substring = true).assertIsDisplayed()
         // The licence row is the second from last in a long list, well below the
         // fold, so Down is the way to it — not a scroll gesture. Its label is the
         // full string, "Open source licences", not the short title.
-        robot.pressDownUntilRowDisplayed("Open source licences", maxPresses = 30)
-        robot.assertTextDisplayed("Open source licences", substring = true)
+        composeRule.pressDownUntilRowDisplayed("Open source licences", maxPresses = 30)
+        composeRule.onNodeWithText("Open source licences", substring = true).assertIsDisplayed()
 
-        robot.clickText("Open source licences", substring = true)
-        robot.awaitExactText("libraries", substring = true, timeoutMillis = 5_000)
+        composeRule.onNodeWithText("Open source licences", substring = true).performClick()
+        composeRule.waitUntilExactlyOneExists(hasText("libraries", substring = true), timeoutMillis = 5_000)
         // The first three rows are the shipped licence texts; every library row
         // below repeats one of those names as its own licence, so the text is not
         // unique and is asserted by count rather than by a single node.
-        robot.assertApacheRowExists()
-        assertEquals("one full-text row per shipped licence", 3, robot.textCount("Full text", substring = true))
+        composeRule.onAllNodes(hasText("Apache License 2.0"))
+            .fetchSemanticsNodes()
+            .let { assertTrue("expected the Apache row, got $it", it.isNotEmpty()) }
+        composeRule.onAllNodes(hasText("Full text", substring = true))
+            .fetchSemanticsNodes()
+            .let { assertEquals("one full-text row per shipped licence", 3, it.size) }
 
-        robot.clickFirstText("Apache License 2.0")
-        robot.awaitExactText("TERMS AND CONDITIONS", substring = true, timeoutMillis = 5_000,)
+        composeRule.onAllNodes(hasText("Apache License 2.0"))[0].performClick()
+        composeRule.waitUntilExactlyOneExists(
+            hasText("TERMS AND CONDITIONS", substring = true),
+            timeoutMillis = 5_000,
+        )
     }
 
     /**
@@ -780,10 +809,10 @@ class RouteSurfaceFlowTest {
     @Test
     fun adjustingTheFocusedSettingsRowPersistsThroughTheStore() {
         openMoreRow(8, "Settings")
-        robot.awaitExactText("Theme: ", substring = true, timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("Theme: ", substring = true), timeoutMillis = 5_000)
         val label = themeLabel()
         val before = runBlocking { settings.themeMode.first() }
-        robot.assertTextDisplayed(label)
+        composeRule.onNodeWithText(label).assertIsDisplayed()
 
         press(KeyEvent.KEYCODE_DPAD_RIGHT)
         // The write goes through DataStore, which is a separate coroutine from the
@@ -799,7 +828,10 @@ class RouteSurfaceFlowTest {
             "adjusting the focused settings row must write through to the store, $before -> $after",
             after != before,
         )
-        robot.awaitExactText("Theme: ${after.label}", substring = true, timeoutMillis = 5_000,)
+        composeRule.waitUntilExactlyOneExists(
+            hasText("Theme: ${after.label}", substring = true),
+            timeoutMillis = 5_000,
+        )
         assertTrue(
             "the row's own label must change with the value",
             themeLabel() != label,
@@ -807,7 +839,11 @@ class RouteSurfaceFlowTest {
     }
 
     private fun themeLabel(): String =
-        robot.themeLabel()
+        composeRule.onNodeWithText("Theme: ", substring = true)
+            .fetchSemanticsNode()
+            .config[SemanticsProperties.Text]
+            .first()
+            .text
 
     // ----------------------------------------------------------------- helpers
 
@@ -819,7 +855,7 @@ class RouteSurfaceFlowTest {
      */
     private fun startPlaybackFromTheEpisodeScreen() {
         openEpisode()
-        robot.clickText("1 Play/Resume")
+        composeRule.onNodeWithText("1 Play/Resume").performClick()
         check(
             playbackRule.pumpUntil(timeoutMs = 15_000) {
                 connection.state.value.currentEpisodeId == EPISODE_ID &&
@@ -829,7 +865,7 @@ class RouteSurfaceFlowTest {
         press(KeyEvent.KEYCODE_POUND)
         check(playbackRule.pumpUntil(timeoutMs = 10_000) { anyNodeWith("Now Playing") }) {
             "the player did not open; tree=\n" +
-                runCatching { robot.rootSemanticsTree() }.getOrDefault("<none>")
+                runCatching { composeRule.onRoot().printToString() }.getOrDefault("<none>")
         }
         check(playbackRule.pumpUntil(timeoutMs = 10_000) { anyNodeWith(EPISODE_TITLE) }) {
             "the player screen did not show the playing episode"

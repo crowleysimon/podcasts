@@ -1,11 +1,10 @@
 package com.crowleysimon.podcasts
 
-import android.view.KeyEvent
-import com.crowleysimon.podcasts.testing.robots.RobotKey
+import androidx.compose.ui.test.hasText
 import com.crowleysimon.podcasts.data.PodcastRepository
 import com.crowleysimon.podcasts.data.PodcastsDatabase
 import com.crowleysimon.podcasts.testing.FakeRefresher
-import com.crowleysimon.podcasts.testing.dispatchKey
+import com.crowleysimon.podcasts.testing.robots.PodcastsAppRobot
 import com.crowleysimon.podcasts.work.Refresher
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
@@ -18,7 +17,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import com.crowleysimon.podcasts.testing.robots.ShowRefreshRetryRobot
 
 @HiltAndroidTest
 @RunWith(RobolectricTestRunner::class)
@@ -28,7 +26,9 @@ class ShowRefreshRetryTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val robot = ShowRefreshRetryRobot()
+    val app = PodcastsAppRobot()
+
+    private val composeRule get() = app.composeRule
 
     @Inject
     lateinit var podcasts: PodcastRepository
@@ -54,20 +54,19 @@ class ShowRefreshRetryTest {
 
     @Test
     fun theShowErrorBannerRetriesWithOk() {
-        robot.awaitExactText("Podcasts", timeoutMillis = 5_000)
-        robot.dispatchKey(KeyEvent.KEYCODE_STAR)
-        robot.awaitExactText("3 Subscriptions", timeoutMillis = 5_000)
-        repeat(2) { robot.pressDirectionDown() }
-        robot.pressDirectionCenter()
-        robot.awaitExactText(SHOW_TITLE, timeoutMillis = 5_000)
-        robot.pressDirectionCenter()
-        robot.awaitExactText("HTTP 500", timeoutMillis = 5_000)
+        app.home.awaitLoaded()
+        app.openMore()
+        repeat(2) { app.dpadDown() }
+        app.dpadCenter()
+        composeRule.waitUntilExactlyOneExists(hasText(SHOW_TITLE), timeoutMillis = 5_000)
+        app.dpadCenter()
+        composeRule.waitUntilExactlyOneExists(hasText("HTTP 500"), timeoutMillis = 5_000)
 
         val before = (refresher as FakeRefresher).calls
-        robot.pressDirectionDown()
-        robot.pressDirectionCenter()
+        app.dpadDown()
+        app.dpadCenter()
 
-        robot.waitUntil(timeoutMillis = 5_000) {
+        app.await {
             (refresher as FakeRefresher).calls > before
         }
     }

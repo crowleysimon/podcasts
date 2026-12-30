@@ -2,7 +2,14 @@ package com.crowleysimon.podcasts.ui.screens.settings
 
 import android.content.Context
 import androidx.compose.material3.MaterialTheme
-import com.crowleysimon.podcasts.testing.robots.RobotKey
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import coil3.ImageLoader
@@ -32,7 +39,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import com.crowleysimon.podcasts.testing.robots.SettingsEntryRowsRobot
 
 @RunWith(RobolectricTestRunner::class)
 class SettingsEntryRowsTest {
@@ -40,7 +46,7 @@ class SettingsEntryRowsTest {
     val mainDispatcherRule = MainDispatcherRule()
 
     @get:Rule
-    val robot = SettingsEntryRowsRobot()
+    val composeRule = createComposeRule()
 
     private lateinit var scope: CoroutineScope
     private lateinit var context: Context
@@ -95,7 +101,7 @@ class SettingsEntryRowsTest {
             diagnostics = testDiagnosticsExporter(context, database, settings, clock, scope),
             clock = clock,
         ).also { viewModels += it }
-        robot.setContent {
+        composeRule.setContent {
             MaterialTheme {
                 SettingsScreen(
                     onClose = {},
@@ -105,7 +111,7 @@ class SettingsEntryRowsTest {
                 )
             }
         }
-        robot.awaitExactText("Theme:", substring = true, timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("Theme:", substring = true), timeoutMillis = 5_000)
     }
 
     @Test
@@ -113,9 +119,9 @@ class SettingsEntryRowsTest {
         showSettings()
 
         // Wrap up to Version, then Licences, then Stats; OK opens it.
-        repeat(3) { robot.pressDirectionUp() }
-        robot.assertTextDisplayed("Stats")
-        robot.pressDirectionCenter()
+        repeat(3) { composeRule.onRoot().performKeyInput { pressKey(Key.DirectionUp) } }
+        composeRule.onNodeWithText("Stats").assertIsDisplayed()
+        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
 
         assertTrue(statsOpened)
     }
@@ -125,9 +131,9 @@ class SettingsEntryRowsTest {
         showSettings()
 
         // Wrap up to Version, then Licences; OK opens it.
-        repeat(2) { robot.pressDirectionUp() }
-        robot.assertTextDisplayed("Open source licences")
-        robot.pressDirectionCenter()
+        repeat(2) { composeRule.onRoot().performKeyInput { pressKey(Key.DirectionUp) } }
+        composeRule.onNodeWithText("Open source licences").assertIsDisplayed()
+        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
 
         assertTrue(licencesOpened)
     }

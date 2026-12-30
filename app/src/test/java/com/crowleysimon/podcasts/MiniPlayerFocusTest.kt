@@ -5,7 +5,19 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasProgressBarRangeInfo
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
 import com.crowleysimon.podcasts.data.EpisodeEntity
 import com.crowleysimon.podcasts.playback.PlayerState
 import com.crowleysimon.podcasts.ui.components.MiniPlayer
@@ -14,12 +26,11 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import com.crowleysimon.podcasts.testing.robots.MiniPlayerFocusRobot
 
 @RunWith(RobolectricTestRunner::class)
 class MiniPlayerFocusTest {
     @get:Rule
-    val robot = MiniPlayerFocusRobot()
+    val composeRule = createComposeRule()
 
     private fun episode() = EpisodeEntity(
         id = "e1",
@@ -53,41 +64,41 @@ class MiniPlayerFocusTest {
 
     @Test
     fun miniPlayerIsNotFocusable() {
-        val rowFocus = robot.newFocusRequester()
+        val rowFocus = FocusRequester()
         var miniPlayerHasFocus = false
-        robot.setContent {
+        composeRule.setContent {
             MaterialTheme {
                 Column {
                     Text(
                         text = "Last row",
-                        modifier = with(robot) { Modifier
+                        modifier = Modifier
                             .testTag("list-row")
-                            .hostFocusRequester(rowFocus) }
+                            .focusRequester(rowFocus)
                             .focusable(),
                     )
                     MiniPlayer(
                         state = PlayerState(isPlaying = false),
                         episode = episode(),
                         podcastTitle = "Show",
-                        modifier = with(robot) { Modifier.hostFocusChanges { miniPlayerHasFocus = it.hasFocus } },
+                        modifier = Modifier.onFocusChanged { miniPlayerHasFocus = it.hasFocus },
                     )
                 }
             }
         }
-        robot.requestFocusFromIdle(rowFocus)
-        robot.waitForIdle()
+        composeRule.runOnIdle { rowFocus.requestFocus() }
+        composeRule.waitForIdle()
 
-        robot.pressDirectionDown()
-        robot.waitForIdle()
+        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
+        composeRule.waitForIdle()
 
-        robot.runOnIdle {
+        composeRule.runOnIdle {
             assertFalse("the mini-player must not take focus", miniPlayerHasFocus)
         }
     }
 
     @Test
     fun miniPlayerStillRendersTitleShowAndProgress() {
-        robot.setContent {
+        composeRule.setContent {
             MaterialTheme {
                 MiniPlayer(
                     state = PlayerState(isPlaying = false, positionMs = 30_000, durationMs = 60_000),
@@ -97,8 +108,8 @@ class MiniPlayerFocusTest {
             }
         }
 
-        robot.assertTextDisplayed("Episode")
-        robot.assertTextDisplayed("Show")
-        robot.assertProgressBarExists(0.5f, 0f..1f)
+        composeRule.onNodeWithText("Episode").assertIsDisplayed()
+        composeRule.onNodeWithText("Show").assertIsDisplayed()
+        composeRule.onNode(hasProgressBarRangeInfo(ProgressBarRangeInfo(0.5f, 0f..1f))).assertExists()
     }
 }

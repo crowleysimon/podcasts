@@ -2,7 +2,15 @@ package com.crowleysimon.podcasts.ui.screens.settings
 
 import android.content.Context
 import androidx.compose.material3.MaterialTheme
-import com.crowleysimon.podcasts.testing.robots.RobotKey
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import coil3.ImageLoader
@@ -31,7 +39,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import com.crowleysimon.podcasts.testing.robots.SettingsHorizontalRobot
 
 @RunWith(RobolectricTestRunner::class)
 class SettingsHorizontalTest {
@@ -39,7 +46,7 @@ class SettingsHorizontalTest {
     val mainDispatcherRule = MainDispatcherRule()
 
     @get:Rule
-    val robot = SettingsHorizontalRobot()
+    val composeRule = createComposeRule()
 
     private lateinit var scope: CoroutineScope
     private lateinit var context: Context
@@ -91,27 +98,27 @@ class SettingsHorizontalTest {
             diagnostics = testDiagnosticsExporter(context, database, settings, clock, scope),
             clock = clock,
         ).also { viewModels += it }
-        robot.setContent {
+        composeRule.setContent {
             MaterialTheme {
                 SettingsScreen(onClose = {}, onStats = {}, onLicences = {}, viewModel = viewModel)
             }
         }
-        robot.awaitExactText("Theme:", substring = true, timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("Theme:", substring = true), timeoutMillis = 5_000)
     }
 
     @Test
     fun `right turns the focused toggle on and left turns it off`() {
         showSettings()
-        robot.awaitExactText("Wi-Fi only: Off", timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("Wi-Fi only: Off"), timeoutMillis = 5_000)
 
         // theme (0) -> hint bar (1) -> refresh (2) -> Wi-Fi only (3)
-        repeat(3) { robot.pressDirectionDown() }
+        repeat(3) { composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) } }
 
-        robot.pressDirectionRight()
-        robot.awaitExactText("Wi-Fi only: On", timeoutMillis = 5_000)
+        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
+        composeRule.waitUntilExactlyOneExists(hasText("Wi-Fi only: On"), timeoutMillis = 5_000)
 
-        robot.pressDirectionLeft()
-        robot.awaitExactText("Wi-Fi only: Off", timeoutMillis = 5_000)
+        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionLeft) }
+        composeRule.waitUntilExactlyOneExists(hasText("Wi-Fi only: Off"), timeoutMillis = 5_000)
     }
 
     @Test
@@ -120,40 +127,40 @@ class SettingsHorizontalTest {
 
         // theme(0), hint bar(1), refresh(2), Wi-Fi only(3), notifications(4),
         // auto-download(5), cleanup(6) -> smart(7)
-        repeat(7) { robot.pressDirectionDown() }
-        robot.awaitExactText("Smart download: Off", timeoutMillis = 5_000)
+        repeat(7) { composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) } }
+        composeRule.waitUntilExactlyOneExists(hasText("Smart download: Off"), timeoutMillis = 5_000)
 
-        robot.pressDirectionCenter()
-        robot.awaitExactText("Smart download: On", timeoutMillis = 5_000)
+        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        composeRule.waitUntilExactlyOneExists(hasText("Smart download: On"), timeoutMillis = 5_000)
 
-        robot.pressDirectionLeft()
-        robot.awaitExactText("Smart download: Off", timeoutMillis = 5_000)
+        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionLeft) }
+        composeRule.waitUntilExactlyOneExists(hasText("Smart download: Off"), timeoutMillis = 5_000)
 
-        robot.pressDirectionRight()
-        robot.awaitExactText("Smart download: On", timeoutMillis = 5_000)
+        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
+        composeRule.waitUntilExactlyOneExists(hasText("Smart download: On"), timeoutMillis = 5_000)
     }
 
     @Test
     fun `the hint bar row cycles through its styles`() {
         showSettings()
 
-        robot.pressDirectionDown()
-        robot.awaitExactText("Hint bar: Default", timeoutMillis = 5_000)
+        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
+        composeRule.waitUntilExactlyOneExists(hasText("Hint bar: Default"), timeoutMillis = 5_000)
 
-        robot.pressDirectionCenter()
-        robot.awaitExactText("Hint bar: Compact", timeoutMillis = 5_000)
+        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        composeRule.waitUntilExactlyOneExists(hasText("Hint bar: Compact"), timeoutMillis = 5_000)
 
-        robot.pressDirectionCenter()
-        robot.awaitExactText("Hint bar: Off", timeoutMillis = 5_000)
+        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        composeRule.waitUntilExactlyOneExists(hasText("Hint bar: Off"), timeoutMillis = 5_000)
 
-        robot.pressDirectionLeft()
-        robot.awaitExactText("Hint bar: Compact", timeoutMillis = 5_000)
+        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionLeft) }
+        composeRule.waitUntilExactlyOneExists(hasText("Hint bar: Compact"), timeoutMillis = 5_000)
 
-        robot.pressDirectionRight()
-        robot.awaitExactText("Hint bar: Off", timeoutMillis = 5_000)
+        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
+        composeRule.waitUntilExactlyOneExists(hasText("Hint bar: Off"), timeoutMillis = 5_000)
 
-        robot.pressDirectionRight()
-        robot.awaitExactText("Hint bar: Default", timeoutMillis = 5_000)
+        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
+        composeRule.waitUntilExactlyOneExists(hasText("Hint bar: Default"), timeoutMillis = 5_000)
     }
 
     @Test
@@ -161,14 +168,14 @@ class SettingsHorizontalTest {
         showSettings()
 
         // Row 0 is Theme (adjustable): show ◀▶ · Adjust only, no OK/Back.
-        robot.assertTextDisplayed("◀▶")
-        robot.assertTextDisplayed("Adjust")
-        robot.assertTextAbsent("OK")
-        robot.assertTextAbsent("Close")
+        composeRule.onNodeWithText("◀▶").assertIsDisplayed()
+        composeRule.onNodeWithText("Adjust").assertIsDisplayed()
+        composeRule.onNodeWithText("OK").assertDoesNotExist()
+        composeRule.onNodeWithText("Close").assertDoesNotExist()
 
         // Wrap up to Version (non-adjustable): dock hides completely.
-        robot.pressDirectionUp()
-        robot.assertTagAbsent("hint-bar")
-        robot.assertTextAbsent("Adjust")
+        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionUp) }
+        composeRule.onNodeWithTag("hint-bar").assertDoesNotExist()
+        composeRule.onNodeWithText("Adjust").assertDoesNotExist()
     }
 }

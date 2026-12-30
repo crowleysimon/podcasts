@@ -2,13 +2,16 @@ package com.crowleysimon.podcasts
 
 import android.content.Context
 import android.view.KeyEvent
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithText
 import androidx.test.core.app.ApplicationProvider
 import com.crowleysimon.podcasts.data.DownloadRepository
 import com.crowleysimon.podcasts.data.DownloadState
 import com.crowleysimon.podcasts.data.EpisodeEntity
 import com.crowleysimon.podcasts.data.PodcastRepository
 import com.crowleysimon.podcasts.data.PodcastsDatabase
-import com.crowleysimon.podcasts.testing.dispatchKey
+import com.crowleysimon.podcasts.testing.robots.PodcastsAppRobot
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
@@ -24,7 +27,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import com.crowleysimon.podcasts.testing.robots.DownloadsFlowRobot
 
 @HiltAndroidTest
 @RunWith(RobolectricTestRunner::class)
@@ -34,7 +36,9 @@ class DownloadsFlowTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val robot = DownloadsFlowRobot()
+    val app = PodcastsAppRobot()
+
+    private val composeRule get() = app.composeRule
 
     @Inject
     lateinit var podcasts: PodcastRepository
@@ -99,26 +103,22 @@ class DownloadsFlowTest {
     fun starOnTheDownloadsScreenOpensOptions() {
         openDownloads()
 
-        robot.dispatchKey(KeyEvent.KEYCODE_STAR)
-
-        robot.awaitExactText("Downloads options", timeoutMillis = 5_000)
-        robot.assertTextDisplayed("Delete all downloads", substring = true)
+        app.downloads.openOptions()
+        composeRule.onNodeWithText("Delete all downloads", substring = true).assertIsDisplayed()
     }
 
     @Test
     fun okOnADownloadedRowOpensTheEpisodeDetail() {
         openDownloads()
 
-        robot.dispatchKey(KeyEvent.KEYCODE_DPAD_CENTER)
+        app.pressKey(KeyEvent.KEYCODE_DPAD_CENTER)
 
-        robot.awaitExactText("3 Delete download", timeoutMillis = 5_000)
-        robot.clickText("3 Delete download")
-        robot.awaitExactText("Delete the downloaded audio file? It can be downloaded again.", timeoutMillis = 5_000,)
-        robot.clickText("Delete")
+        app.episode.requestDeleteDownload()
+        app.episode.confirmDeleteDownload()
 
-        robot.waitUntil(timeoutMillis = 5_000) {
+        app.await {
             // Room read of the download state after "3 Delete download"; the click does not pump.
-            robot.waitForIdle()
+            app.waitForIdle()
             runBlocking { downloads.getEpisode("e1")!!.downloadState } == DownloadState.NONE.name
         }
         runBlocking { assertEquals(DownloadState.NONE.name, downloads.getEpisode("e1")!!.downloadState) }
@@ -128,25 +128,28 @@ class DownloadsFlowTest {
     fun starOnADownloadedRowOffersDeletingOnlyThatEpisode() {
         seedDownloadedEpisode("e2", updatedAt = 500)
         openDownloads()
-        robot.awaitExactText("Storage: 20 B of", substring = true, timeoutMillis = 5_000,)
+        composeRule.waitUntilExactlyOneExists(
+            hasText("Storage: 20 B of", substring = true),
+            timeoutMillis = 5_000,
+        )
 
         // Focus lands on the newest download, e1. Star is the row's context action.
-        robot.dispatchKey(KeyEvent.KEYCODE_STAR)
+        app.pressKey(KeyEvent.KEYCODE_STAR)
 
-        robot.awaitExactText("3 Delete download", timeoutMillis = 5_000)
-        robot.clickText("3 Delete download")
+        app.episode.requestDeleteDownload()
+        app.episode.confirmDeleteDownload()
 
-        robot.awaitExactText("Delete the downloaded audio file? It can be downloaded again.", timeoutMillis = 5_000,)
-        robot.clickText("Delete")
-
-        robot.waitUntil(timeoutMillis = 5_000) {
+        app.await {
             // Room read of the download state after "3 Delete download"; the click does not pump.
-            robot.waitForIdle()
+            app.waitForIdle()
             runBlocking { downloads.getEpisode("e1")!!.downloadState } == DownloadState.NONE.name
         }
-        robot.awaitAbsentText("Episode e1", timeoutMillis = 5_000)
-        robot.assertTextDisplayed("Episode e2")
-        robot.awaitExactText("Storage: 10 B of", substring = true, timeoutMillis = 5_000,)
+        composeRule.waitUntilDoesNotExist(hasText("Episode e1"), timeoutMillis = 5_000)
+        composeRule.onNodeWithText("Episode e2").assertIsDisplayed()
+        composeRule.waitUntilExactlyOneExists(
+            hasText("Storage: 10 B of", substring = true),
+            timeoutMillis = 5_000,
+        )
 
         val context = ApplicationProvider.getApplicationContext<Context>()
         runBlocking {
@@ -201,10 +204,7 @@ class DownloadsFlowTest {
     }
 
     private fun openDownloads() {
-        robot.dispatchKey(KeyEvent.KEYCODE_STAR)
-        robot.awaitExactText("More", timeoutMillis = 5_000)
-        robot.clickText("4 Downloads")
-
-        robot.awaitExactText("Episode e1", timeoutMillis = 5_000)
+        app.moreMenu.openDownloads()
+        composeRule.waitUntilExactlyOneExists(hasText("Episode e1"), timeoutMillis = 5_000)
     }
 }

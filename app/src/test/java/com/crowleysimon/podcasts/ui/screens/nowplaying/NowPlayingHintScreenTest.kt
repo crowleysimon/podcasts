@@ -1,7 +1,15 @@
 package com.crowleysimon.podcasts.ui.screens.nowplaying
 
 import android.content.Context
-import com.crowleysimon.podcasts.testing.robots.RobotKey
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.crowleysimon.podcasts.data.ChapterRepository
@@ -39,12 +47,11 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import com.crowleysimon.podcasts.testing.robots.NowPlayingHintScreenRobot
 
 @RunWith(RobolectricTestRunner::class)
 class NowPlayingHintScreenTest {
     @get:Rule
-    val robot = NowPlayingHintScreenRobot()
+    val composeRule = createComposeRule()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private lateinit var context: Context
@@ -153,11 +160,11 @@ class NowPlayingHintScreenTest {
             connection = connection,
             settings = settings,
         )
-        robot.setContent {
+        composeRule.setContent {
             NowPlayingScreen(navigator = navigator, controller = controller, viewModel = viewModel)
         }
-        robot.waitUntil(timeoutMillis = 5_000) {
-            robot.textCount(EPISODE_TITLE) == 1
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodes(hasText(EPISODE_TITLE)).fetchSemanticsNodes().size == 1
         }
     }
 
@@ -165,36 +172,36 @@ class NowPlayingHintScreenTest {
     fun `the horizontal hint follows the focused row`() {
         showScreen()
 
-        robot.assertTextAbsent("OK")
-        robot.assertTextDisplayed("◀▶")
-        robot.assertTextDisplayed("Seek")
-        robot.assertTextAbsent("Adjust")
-        assertEquals(1, robot.textCount("Play/Pause"))
+        composeRule.onNodeWithText("OK").assertDoesNotExist()
+        composeRule.onNodeWithText("◀▶").assertIsDisplayed()
+        composeRule.onNodeWithText("Seek").assertIsDisplayed()
+        composeRule.onNodeWithText("Adjust").assertDoesNotExist()
+        assertEquals(1, composeRule.onAllNodes(hasText("Play/Pause")).fetchSemanticsNodes().size)
 
-        robot.pressDirectionDown()
+        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
 
-        robot.assertTextDisplayed("◀▶")
-        robot.assertTextDisplayed("Adjust")
-        robot.assertTextAbsent("Seek")
+        composeRule.onNodeWithText("◀▶").assertIsDisplayed()
+        composeRule.onNodeWithText("Adjust").assertIsDisplayed()
+        composeRule.onNodeWithText("Seek").assertDoesNotExist()
 
         // Wrap up from Transport to Download, which has no horizontal action.
-        robot.pressDirectionUp()
-        robot.pressDirectionUp()
+        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionUp) }
+        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionUp) }
 
-        robot.assertTextAbsent("◀▶")
-        robot.assertTextAbsent("Seek")
-        robot.assertTextAbsent("Adjust")
-        robot.assertTextDisplayed("Play/Pause")
+        composeRule.onNodeWithText("◀▶").assertDoesNotExist()
+        composeRule.onNodeWithText("Seek").assertDoesNotExist()
+        composeRule.onNodeWithText("Adjust").assertDoesNotExist()
+        composeRule.onNodeWithText("Play/Pause").assertIsDisplayed()
     }
 
     @Test
     fun `tapping the Adjust hint steps the focused speed row`() {
         showScreen()
 
-        robot.pressDirectionDown()
-        robot.clickText("Adjust")
+        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
+        composeRule.onNodeWithText("Adjust").performClick()
 
-        robot.waitUntil(timeoutMillis = 5_000) {
+        composeRule.waitUntil(timeoutMillis = 5_000) {
             runBlocking { episodes.getEpisode(EPISODE_ID)?.speedOverride != null }
         }
         assertEquals(1.05f, runBlocking { episodes.getEpisode(EPISODE_ID)?.speedOverride })
@@ -204,17 +211,17 @@ class NowPlayingHintScreenTest {
     fun `the header shows the show name once`() {
         showScreen()
 
-        val showNameNodes = robot.anyTextNodeCount("Show", "  Show")
-        assertEquals(1, showNameNodes)
-        robot.assertTextDisplayed("Now Playing")
+        val showNameNodes = composeRule.onAllNodes(hasText("Show") or hasText("  Show"))
+        assertEquals(1, showNameNodes.fetchSemanticsNodes().size)
+        composeRule.onNodeWithText("Now Playing").assertIsDisplayed()
     }
 
     @Test
     fun `the pound hint closes the player`() {
         showScreen()
 
-        robot.assertTextDisplayed("Close")
-        robot.assertTextAbsent("Player")
+        composeRule.onNodeWithText("Close").assertIsDisplayed()
+        composeRule.onNodeWithText("Player").assertDoesNotExist()
     }
 
     private companion object {
