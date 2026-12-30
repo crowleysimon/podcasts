@@ -191,7 +191,7 @@ class GlobalKeyScreensFlowTest {
         press(KeyEvent.KEYCODE_DPAD_CENTER)
         val tree = runCatching { composeRule.onRoot().printToString() }.getOrDefault("<none>")
         val found = runCatching {
-            composeRule.waitUntil(timeoutMillis = 5_000) { anyNodeWith("IN YOUR SUBSCRIPTIONS") }
+            composeRule.waitUntil(timeoutMillis = 5_000) { anyNodeWith("In your subscriptions") }
         }.isSuccess
         check(found) { "the search produced no local results for \"$query\"; tree=\n$tree" }
         // The field still owns focus (the local flow can emit after OK), so Down

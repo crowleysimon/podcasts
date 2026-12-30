@@ -184,9 +184,7 @@ class ShowMoreScreenTest {
         showScreen(seedShow())
 
         composeRule.onNodeWithText(str(R.string.title_show_options)).assertIsDisplayed()
-        // ScreenHeader renders the subtitle with a two-space separator, which the
-        // semantics tree keeps, so the expected text has to include it.
-        composeRule.onNodeWithText("  $SHOW_TITLE").assertIsDisplayed()
+        composeRule.onNodeWithText(SHOW_TITLE).assertIsDisplayed()
     }
 
     @Test

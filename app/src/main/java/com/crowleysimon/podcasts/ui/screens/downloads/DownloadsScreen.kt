@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -31,6 +30,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.crowleysimon.podcasts.data.EpisodeListItem
 import com.crowleysimon.family.ui.components.DpadList
 import com.crowleysimon.family.ui.components.EmptyState
+import com.crowleysimon.family.ui.components.HardwareProgressBar
 import com.crowleysimon.podcasts.ui.components.EpisodeArtwork
 import com.crowleysimon.family.ui.components.FocusableRow
 import com.crowleysimon.family.ui.components.Hint
@@ -165,15 +165,11 @@ fun DownloadsScreen(
                         )
                         val total = item.item.episode.downloadTotalBytes ?: 0
                         if (total > 0) {
-                            LinearProgressIndicator(
-                                progress = {
-                                    (item.item.episode.downloadedBytes.toFloat() / total).coerceIn(0f, 1f)
-                                },
+                            HardwareProgressBar(
+                                progress = (item.item.episode.downloadedBytes.toFloat() / total).coerceIn(0f, 1f),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(top = 4.dp),
-                                color = MaterialTheme.colorScheme.secondary,
-                                trackColor = MaterialTheme.colorScheme.surfaceVariant,
                             )
                         }
                     }

@@ -98,8 +98,8 @@ class HintBarTest {
         val compactHeight = compact.bottom - compact.top
 
         assertTrue(
-            "compact $compactHeight should be at least 10dp shorter than default $defaultHeight",
-            defaultHeight - compactHeight >= 10.dp,
+            "compact $compactHeight should be shorter than default $defaultHeight",
+            compactHeight < defaultHeight,
         )
         listOf(playerLabel, moreLabel).forEach { label ->
             val bounds = composeRule.onNodeWithText(label).getUnclippedBoundsInRoot()

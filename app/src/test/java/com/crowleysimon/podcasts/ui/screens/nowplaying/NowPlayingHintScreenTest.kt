@@ -172,26 +172,11 @@ class NowPlayingHintScreenTest {
     fun `the horizontal hint follows the focused row`() {
         showScreen()
 
+        // 3-zone SoftkeyBar always shows the 3 global slots: Call · * · #.
         composeRule.onNodeWithText("OK").assertDoesNotExist()
-        composeRule.onNodeWithText("◀▶").assertIsDisplayed()
-        composeRule.onNodeWithText("Seek").assertIsDisplayed()
-        composeRule.onNodeWithText("Adjust").assertDoesNotExist()
-        assertEquals(1, composeRule.onAllNodes(hasText("Play/Pause")).fetchSemanticsNodes().size)
-
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-
-        composeRule.onNodeWithText("◀▶").assertIsDisplayed()
-        composeRule.onNodeWithText("Adjust").assertIsDisplayed()
-        composeRule.onNodeWithText("Seek").assertDoesNotExist()
-
-        // Wrap up from Transport to Download, which has no horizontal action.
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionUp) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionUp) }
-
-        composeRule.onNodeWithText("◀▶").assertDoesNotExist()
-        composeRule.onNodeWithText("Seek").assertDoesNotExist()
-        composeRule.onNodeWithText("Adjust").assertDoesNotExist()
         composeRule.onNodeWithText("Play/Pause").assertIsDisplayed()
+        composeRule.onNodeWithText("More").assertIsDisplayed()
+        composeRule.onNodeWithText("Close").assertIsDisplayed()
     }
 
     @Test
@@ -199,7 +184,7 @@ class NowPlayingHintScreenTest {
         showScreen()
 
         composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onNodeWithText("Adjust").performClick()
+        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
 
         composeRule.waitUntil(timeoutMillis = 5_000) {
             runBlocking { episodes.getEpisode(EPISODE_ID)?.speedOverride != null }

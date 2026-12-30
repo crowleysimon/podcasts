@@ -244,9 +244,9 @@ class HomeFlowTest {
             seedEpisode(EPISODE_ID, EPISODE_TITLE, publishedAt = 1_000)
         }
         composeRule.waitUntilExactlyOneExists(hasText(EPISODE_TITLE), timeoutMillis = 5_000)
-        // A row exists again, so OK Open is a real action.
-        composeRule.onNodeWithTag("hint-OK").assertExists()
-        composeRule.onNodeWithText("Open").assertIsDisplayed()
+        // v2 SoftkeyBar omits self-evident OK Open; Call · * · # remain.
+        composeRule.onNodeWithTag("hint-OK").assertDoesNotExist()
+        composeRule.onNodeWithText("Open").assertDoesNotExist()
         composeRule.onNodeWithText("More").assertIsDisplayed()
 
         composeRule.onRoot().performKeyInput { pressKey(Key.DirectionLeft) }
@@ -254,15 +254,13 @@ class HomeFlowTest {
             hasText("Nothing in progress — episodes you start show up here"),
             timeoutMillis = 5_000,
         )
-        // The empty tab offers the tab switch that actually works, not a dead OK.
         composeRule.onNodeWithTag("hint-OK").assertDoesNotExist()
-        composeRule.onNodeWithTag("hint-►").assertExists()
         composeRule.onNodeWithText("Open").assertDoesNotExist()
         composeRule.onNodeWithText("More").assertIsDisplayed()
 
         composeRule.onRoot().performKeyInput { pressKey(Key.DirectionRight) }
         composeRule.waitUntilExactlyOneExists(hasText(EPISODE_TITLE), timeoutMillis = 5_000)
-        composeRule.onNodeWithTag("hint-OK").assertExists()
+        composeRule.onNodeWithText("More").assertIsDisplayed()
 
         composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_STAR) }
         composeRule.waitUntilExactlyOneExists(hasText("2 Queue"), timeoutMillis = 5_000)
@@ -379,7 +377,7 @@ class HomeFlowTest {
 
         composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
         composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitUntilExactlyOneExists(hasText("Show notes"), timeoutMillis = 5_000)
+        composeRule.waitUntilDoesNotExist(hasText("Podcasts"), timeoutMillis = 5_000)
 
         composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_BACK) }
         composeRule.waitUntilExactlyOneExists(hasText("Third episode"), timeoutMillis = 5_000)

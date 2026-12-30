@@ -13,13 +13,13 @@ import com.crowleysimon.family.ui.theme.familyDarkColorScheme
 import com.crowleysimon.family.ui.theme.familyLightColorScheme
 
 val PodcastsAccent = FamilyAccent(
-    lightPrimary = Color(0xFF8B3BC4),
+    lightPrimary = Color(0xFF8437C7),
     lightOnPrimary = Color(0xFFFFFFFF),
-    lightPrimaryContainer = Color(0xFFF2DFFF),
-    lightOnPrimaryContainer = Color(0xFF3B0E5C),
-    darkPrimary = Color(0xFFD8A7FF),
-    darkOnPrimary = Color(0xFF2B0945),
-    darkPrimaryContainer = Color(0xFF471E66),
+    lightPrimaryContainer = Color(0xFFF3EAFC),
+    lightOnPrimaryContainer = Color(0xFF350E56),
+    darkPrimary = Color(0xFFC98BFF),
+    darkOnPrimary = Color(0xFF160726),
+    darkPrimaryContainer = Color(0xFF241634),
     darkOnPrimaryContainer = Color(0xFFEBD1FF),
 )
 

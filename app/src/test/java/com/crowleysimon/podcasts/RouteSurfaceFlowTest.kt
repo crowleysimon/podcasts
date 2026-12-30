@@ -10,6 +10,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -499,7 +500,7 @@ class RouteSurfaceFlowTest {
         composeRule.pressDownUntilRowDisplayed("1. Opening")
 
         // Chapters sit under the show-notes section header, which is uppercased.
-        composeRule.onNodeWithText("SHOW NOTES").assertIsDisplayed()
+        composeRule.onAllNodesWithText("Show notes")[0].assertIsDisplayed()
         composeRule.onNodeWithText("1. Opening").assertIsDisplayed()
         composeRule.onNodeWithText("2. Middle").assertIsDisplayed()
         composeRule.onNodeWithText("3. Closing").assertIsDisplayed()

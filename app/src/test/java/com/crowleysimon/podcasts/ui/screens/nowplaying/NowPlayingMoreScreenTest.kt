@@ -188,8 +188,7 @@ class NowPlayingMoreScreenTest {
             timeoutMillis = 5_000,
         )
         composeRule.onNodeWithText(str(R.string.title_episode_options)).assertIsDisplayed()
-        // ScreenHeader renders the subtitle with a two-space separator.
-        composeRule.onNodeWithText("  $EPISODE_TITLE").assertIsDisplayed()
+        composeRule.onNodeWithText(EPISODE_TITLE).assertIsDisplayed()
     }
 
     @Test
