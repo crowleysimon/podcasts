@@ -1,6 +1,7 @@
 package com.crowleysimon.podcasts.ui.components
 
 import com.crowleysimon.family.ui.components.FocusableRow
+import com.crowleysimon.family.ui.theme.FamilyTheme
 
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -49,10 +50,11 @@ fun EpisodeRow(
         // padding so the column keeps at least 120dp; at and above 240dp the
         // geometry is unchanged.
         val narrow = maxWidth < 240.dp
+        val colors = FamilyTheme.colors
         FocusableRow(
             focused = focused,
             modifier = Modifier.testTag("episode-row"),
-            horizontalContentPadding = if (narrow) 6.dp else 12.dp,
+            horizontalContentPadding = if (narrow) 6.dp else 11.dp,
             onClick = onClick,
         ) {
             Row(
@@ -62,9 +64,9 @@ fun EpisodeRow(
                 if (showArtwork) {
                     EpisodeArtwork(
                         item = item,
-                        size = if (narrow) 40.dp else 48.dp,
+                        size = if (narrow) 40.dp else 46.dp,
                         modifier = Modifier
-                            .padding(end = if (narrow) 8.dp else 12.dp)
+                            .padding(end = if (narrow) 8.dp else 10.dp)
                             .testTag("episode-artwork"),
                     )
                 }
@@ -75,16 +77,16 @@ fun EpisodeRow(
                 ) {
                     Text(
                         text = episode.title,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.textPrimary,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                     if (showPodcastTitle) {
                         Text(
                             text = item.podcastTitle,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.secondary,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (focused) colors.textSecondaryFocused else colors.textSecondary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.testTag("podcast-title"),
@@ -98,7 +100,7 @@ fun EpisodeRow(
                                 now,
                             ),
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = if (focused) colors.textSecondaryFocused else colors.textSecondary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             // The date is measured after the remaining time
@@ -110,7 +112,7 @@ fun EpisodeRow(
                             Text(
                                 text = stringResource(R.string.episode_remaining_suffix, remaining),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary,
+                                color = colors.accent,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -120,7 +122,7 @@ fun EpisodeRow(
                             Text(
                                 text = stringResource(R.string.episode_duration_suffix, duration),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = if (focused) colors.textSecondaryFocused else colors.textSecondary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )

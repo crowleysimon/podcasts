@@ -232,7 +232,7 @@ class SearchScreenTest {
         seedLocal()
         showScreen(StubClient(), "kotlin")
 
-        composeRule.waitUntilExactlyOneExists(hasText("IN YOUR SUBSCRIPTIONS"), timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("In your subscriptions"), timeoutMillis = 5_000)
         composeRule.onNodeWithText("Kotlin on Android").assertIsDisplayed()
     }
 
@@ -241,7 +241,7 @@ class SearchScreenTest {
         seedLocal()
         showScreen(StubClient(listOf(itunes("Kotlin Podcast", "https://itunes.example/feed", 3))), "kotlin")
 
-        composeRule.waitUntilExactlyOneExists(hasText("APPLE PODCASTS"), timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("Apple Podcasts"), timeoutMillis = 5_000)
         composeRule.onNodeWithText("Kotlin Podcast").assertIsDisplayed()
         composeRule.onNodeWithText("Itunes Author · Tech · 3 episodes").assertIsDisplayed()
     }

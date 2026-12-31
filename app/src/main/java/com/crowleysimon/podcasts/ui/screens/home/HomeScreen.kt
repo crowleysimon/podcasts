@@ -39,9 +39,10 @@ import com.crowleysimon.family.ui.components.DpadList
 import com.crowleysimon.family.ui.components.EmptyState
 import com.crowleysimon.podcasts.ui.components.EpisodeRow
 import com.crowleysimon.family.ui.components.FocusableRow
-import com.crowleysimon.family.ui.components.Hint
-import com.crowleysimon.podcasts.ui.components.HintBar
 import com.crowleysimon.family.ui.components.HomeTabs
+import com.crowleysimon.family.ui.components.Softkey
+import com.crowleysimon.family.ui.components.SoftkeyBar
+import com.crowleysimon.family.ui.icons.FamilyIcons
 import com.crowleysimon.podcasts.ui.format.Formatters
 import com.crowleysimon.podcasts.ui.components.MiniPlayerHost
 import com.crowleysimon.podcasts.ui.components.MiniPlayerViewModel
@@ -141,7 +142,11 @@ fun HomeScreen(
                 }
             },
     ) {
-        ScreenHeader(title = stringResource(R.string.title_home), subtitle = subtitle)
+        ScreenHeader(
+            title = stringResource(R.string.title_home),
+            subtitle = subtitle,
+            loading = subtitleState == HomeViewModel.Subtitle.Refreshing,
+        )
         if (content.refreshFailed) {
             FocusableRow(
                 focused = bannerFocused,
@@ -242,12 +247,14 @@ fun HomeScreen(
             if (loaded && bothEmpty) {
                 EmptyState(
                     title = stringResource(R.string.empty_no_podcasts),
+                    icon = FamilyIcons.MusicNote,
                     modifier = Modifier.fillMaxSize(),
                 )
             } else if (loaded && activeItems.isEmpty()) {
                 EmptyState(
                     title = emptyMessage(activeTab),
                     subtitle = emptyHint(activeTab),
+                    icon = FamilyIcons.MusicNote,
                     modifier = Modifier.fillMaxSize(),
                 )
             }
@@ -266,49 +273,10 @@ fun HomeScreen(
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp),
             )
         }
-        val primaryHint = when {
-            activeItems.isNotEmpty() -> Hint(
-                "OK",
-                stringResource(R.string.hint_open),
-                {
-                    activeItems.getOrNull(selectedIndex)?.let { item ->
-                        navigator.push(Screen.Episode(item.episode.id))
-                    }
-                },
-            )
-
-            // The active tab has no rows, so OK would do nothing. Offer the real
-            // tab switch instead; the empty state already names the same gesture.
-            loaded && !bothEmpty -> {
-                val nextTab = when (activeTab) {
-                    HomeTab.InProgress -> HomeTab.NewReleases
-                    HomeTab.NewReleases -> HomeTab.InProgress
-                }
-                Hint(
-                    key = if (nextTab == HomeTab.NewReleases) "►" else "◄",
-                    label = stringResource(
-                        if (nextTab == HomeTab.NewReleases) {
-                            R.string.home_tab_new_releases
-                        } else {
-                            R.string.home_tab_in_progress
-                        },
-                    ),
-                    onClick = {
-                        userSwitchedTab = true
-                        activeTab = nextTab
-                    },
-                )
-            }
-
-            else -> null
-        }
-        HintBar(
-            hints = listOfNotNull(primaryHint) +
-                listOf(
-                    Hint("Call", stringResource(R.string.hint_play_pause), { viewModel.togglePlayPause() }),
-                    Hint("#", stringResource(R.string.hint_player), { controller.handleKey(HardwareKey.Pound) }),
-                    Hint("*", stringResource(R.string.hint_more), { navigator.push(Screen.More) }),
-                ),
+        SoftkeyBar(
+            left = Softkey("Call", stringResource(R.string.hint_play_pause), { viewModel.togglePlayPause() }),
+            center = Softkey("*", stringResource(R.string.hint_more), { navigator.push(Screen.More) }),
+            right = Softkey("#", stringResource(R.string.hint_player), { controller.handleKey(HardwareKey.Pound) }),
         )
     }
 }

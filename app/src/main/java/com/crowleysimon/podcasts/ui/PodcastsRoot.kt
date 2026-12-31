@@ -32,6 +32,7 @@ import com.crowleysimon.podcasts.ui.screens.home.HomeScreen
 import com.crowleysimon.podcasts.ui.screens.links.LinksScreen
 import com.crowleysimon.podcasts.ui.screens.licences.LicenceTextScreen
 import com.crowleysimon.podcasts.ui.screens.licences.LicencesScreen
+import com.crowleysimon.family.ui.theme.FamilyMotion
 import com.crowleysimon.podcasts.ui.screens.more.MoreScreen
 import com.crowleysimon.podcasts.ui.screens.nowplaying.NowPlayingMoreScreen
 import com.crowleysimon.podcasts.ui.screens.nowplaying.NowPlayingScreen
@@ -51,8 +52,8 @@ import com.crowleysimon.podcasts.ui.screens.subscriptions.SubscriptionsScreen
 fun PodcastsRoot(navigator: Navigator, controller: AppController) {
     BackHandler(enabled = navigator.canGoBack) { navigator.pop() }
 
-    val spatial = MaterialTheme.motionScheme.defaultSpatialSpec<IntOffset>()
-    val effects = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+    val spatial = FamilyMotion.fastSpec<IntOffset>()
+    val effects = FamilyMotion.fastSpec<Float>()
     val stateHolder = rememberSaveableStateHolder()
     // Edge-to-edge is enabled in MainActivity; pad the content once at the
     // root so screens stay inside the status bar, side cutouts and the top of

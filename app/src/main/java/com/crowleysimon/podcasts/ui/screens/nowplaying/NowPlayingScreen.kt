@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -45,10 +44,12 @@ import com.crowleysimon.family.ui.components.ConfirmDialog
 import com.crowleysimon.family.ui.components.DpadList
 import com.crowleysimon.family.ui.components.EmptyState
 import com.crowleysimon.family.ui.components.FocusableRow
-import com.crowleysimon.family.ui.components.Hint
-import com.crowleysimon.podcasts.ui.components.HintBar
+import com.crowleysimon.family.ui.components.HardwareProgressBar
 import com.crowleysimon.family.ui.components.ScreenHeader
+import com.crowleysimon.family.ui.components.Softkey
+import com.crowleysimon.family.ui.components.SoftkeyBar
 import com.crowleysimon.family.ui.icons.FamilyIcons
+import com.crowleysimon.family.ui.theme.FamilyTheme
 import com.crowleysimon.podcasts.ui.format.Formatters
 import com.crowleysimon.podcasts.ui.nav.AppController
 import com.crowleysimon.podcasts.ui.nav.HardwareKey
@@ -236,13 +237,10 @@ fun NowPlayingScreen(
         } else {
             0f
         }
-        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
-            LinearWavyProgressIndicator(
-                progress = { progress },
+        Column(modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)) {
+            HardwareProgressBar(
+                progress = progress,
                 modifier = Modifier.fillMaxWidth(),
-                color = MaterialTheme.colorScheme.primary,
-                trackColor = MaterialTheme.colorScheme.outlineVariant,
-                amplitude = { if (playerState.isPlaying) 1f else 0f },
             )
             Row(
                 modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
@@ -250,8 +248,8 @@ fun NowPlayingScreen(
             ) {
                 Text(
                     text = Formatters.duration(playerState.positionMs / 1000),
-                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = FamilyTheme.colors.textSecondary,
                 )
                 Text(
                     text = if (duration > 0) {
@@ -259,8 +257,8 @@ fun NowPlayingScreen(
                     } else {
                         ""
                     },
-                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = FamilyTheme.colors.textSecondary,
                 )
             }
         }
@@ -377,43 +375,10 @@ fun NowPlayingScreen(
                 }
             }
         }
-        val horizontalHint = when (focusedItem) {
-            NowPlayingItem.Transport -> Hint(
-                "◀▶",
-                stringResource(R.string.hint_seek),
-                { viewModel.seekBy(skipForwardSeconds * 1000L) },
-            )
-
-            is NowPlayingItem.Setting -> if (focusedItem.id == "speed" || focusedItem.id == "sleep") {
-                Hint(
-                    "◀▶",
-                    stringResource(R.string.hint_adjust),
-                    {
-                        handleHorizontal(
-                            items = items,
-                            selectedIndex = selectedIndex,
-                            direction = 1,
-                            playerState = playerState,
-                            hasChapters = chapters.isNotEmpty(),
-                            skipBackMs = skipBackSeconds * 1000L,
-                            skipForwardMs = skipForwardSeconds * 1000L,
-                            viewModel = viewModel,
-                        )
-                    },
-                )
-            } else {
-                null
-            }
-
-            else -> null
-        }
-        HintBar(
-            hints = listOfNotNull(horizontalHint) +
-                listOf(
-                    Hint("Call", stringResource(R.string.hint_play_pause), { viewModel.togglePlayPause() }),
-                    Hint("#", stringResource(R.string.hint_close), { controller.handleKey(HardwareKey.Pound) }),
-                    Hint("*", stringResource(R.string.hint_more), { controller.handleKey(HardwareKey.Star) }),
-                ),
+        SoftkeyBar(
+            left = Softkey("Call", stringResource(R.string.hint_play_pause), { viewModel.togglePlayPause() }),
+            center = Softkey("*", stringResource(R.string.hint_more), { controller.handleKey(HardwareKey.Star) }),
+            right = Softkey("#", stringResource(R.string.hint_close), { controller.handleKey(HardwareKey.Pound) }),
         )
     }
 
@@ -438,9 +403,10 @@ internal fun NowPlayingEmptyState(onBack: () -> Unit) {
         ScreenHeader(title = stringResource(R.string.title_now_playing))
         EmptyState(
             title = stringResource(R.string.np_nothing_playing),
+            icon = FamilyIcons.MusicNote,
             modifier = Modifier.weight(1f),
         )
-        HintBar(hints = emptyList())
+        SoftkeyBar()
     }
 }
 

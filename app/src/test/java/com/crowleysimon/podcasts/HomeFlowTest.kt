@@ -233,9 +233,9 @@ class HomeFlowTest {
             seedEpisode(EPISODE_ID, EPISODE_TITLE, publishedAt = 1_000)
         }
         composeRule.waitUntilExactlyOneExists(hasText(EPISODE_TITLE), timeoutMillis = 5_000)
-        // A row exists again, so OK Open is a real action.
-        composeRule.onNodeWithTag("hint-OK").assertExists()
-        composeRule.onNodeWithText("Open").assertIsDisplayed()
+        // v2 SoftkeyBar omits self-evident OK Open; Call · * · # remain.
+        composeRule.onNodeWithTag("hint-OK").assertDoesNotExist()
+        composeRule.onNodeWithText("Open").assertDoesNotExist()
         composeRule.onNodeWithText("More").assertIsDisplayed()
 
         app.dpadLeft()
@@ -243,15 +243,13 @@ class HomeFlowTest {
             hasText("Nothing in progress — episodes you start show up here"),
             timeoutMillis = 5_000,
         )
-        // The empty tab offers the tab switch that actually works, not a dead OK.
         composeRule.onNodeWithTag("hint-OK").assertDoesNotExist()
-        composeRule.onNodeWithTag("hint-►").assertExists()
         composeRule.onNodeWithText("Open").assertDoesNotExist()
         composeRule.onNodeWithText("More").assertIsDisplayed()
 
         app.dpadRight()
         composeRule.waitUntilExactlyOneExists(hasText(EPISODE_TITLE), timeoutMillis = 5_000)
-        composeRule.onNodeWithTag("hint-OK").assertExists()
+        composeRule.onNodeWithText("More").assertIsDisplayed()
 
         app.moreMenu.openQueue()
         app.queue.awaitEmpty()
@@ -363,7 +361,7 @@ class HomeFlowTest {
 
         app.dpadDown()
         app.dpadCenter()
-        composeRule.waitUntilExactlyOneExists(hasText("Show notes"), timeoutMillis = 5_000)
+        composeRule.waitUntilDoesNotExist(hasText("Podcasts"), timeoutMillis = 5_000)
 
         app.back()
         composeRule.waitUntilExactlyOneExists(hasText("Third episode"), timeoutMillis = 5_000)

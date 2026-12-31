@@ -360,8 +360,7 @@ class EpisodeScreenTest {
         )
         showScreen()
 
-        // SectionHeader uppercases its title.
-        composeRule.pressDownUntilRowDisplayed(str(R.string.episode_show_notes).uppercase())
+        composeRule.pressDownUntilRowDisplayed(str(R.string.episode_show_notes))
         composeRule.pressDownUntilRowDisplayed("Show notes body")
         composeRule.pressDownUntilRowDisplayed("7 " + str(R.string.episode_action_links, 1))
     }

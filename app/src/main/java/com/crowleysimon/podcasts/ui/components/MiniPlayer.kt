@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,12 +34,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.crowleysimon.family.ui.components.FamilyHintBarStyle
+import com.crowleysimon.family.ui.components.HardwareProgressBar
 import com.crowleysimon.family.ui.components.Hint
-import com.crowleysimon.family.ui.components.HintBar as FamilyHintBar
-import com.crowleysimon.family.ui.components.Keycap
-import com.crowleysimon.family.ui.components.LocalFamilyHintBarStyle
+import com.crowleysimon.family.ui.components.Softkey
+import com.crowleysimon.family.ui.components.SoftkeyBar
 import com.crowleysimon.family.ui.icons.FamilyIcons
+import com.crowleysimon.family.ui.theme.FamilyTheme
 import com.crowleysimon.podcasts.R
 import com.crowleysimon.podcasts.data.EpisodeEntity
 import com.crowleysimon.podcasts.playback.PlayerState
@@ -73,25 +72,26 @@ fun MiniPlayer(
     } else {
         0f
     }
+    val colors = FamilyTheme.colors
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+            .background(colors.surfaceSubtle),
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(1.dp)
-                .background(MaterialTheme.colorScheme.outlineVariant),
+                .background(colors.divider),
         )
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("mini-player-row")
-                .padding(horizontal = 8.dp, vertical = 4.dp),
+                .padding(horizontal = 11.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            ArtworkThumb(url = episode.imageUrl ?: podcastImageUrl, size = 36.dp)
+            ArtworkThumb(url = episode.imageUrl ?: podcastImageUrl, size = 34.dp)
             Column(
                 modifier = Modifier
                     .weight(1f)
@@ -99,15 +99,15 @@ fun MiniPlayer(
             ) {
                 Text(
                     text = episode.title,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = podcastTitle,
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = colors.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -117,108 +117,27 @@ fun MiniPlayer(
                 contentDescription = stringResource(
                     if (state.isPlaying) R.string.cd_pause else R.string.cd_play,
                 ),
-                tint = MaterialTheme.colorScheme.primary,
+                tint = colors.accent,
                 modifier = Modifier
                     .size(20.dp)
                     .testTag("play-pause-icon"),
             )
         }
-        LinearProgressIndicator(
-            progress = { progress },
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(2.dp),
-            color = MaterialTheme.colorScheme.primary,
-            trackColor = MaterialTheme.colorScheme.outlineVariant,
-        )
+        HardwareProgressBar(progress = progress, modifier = Modifier.fillMaxWidth())
     }
 }
 
 /**
- * The shared hint bar, plus a real height budget for [FamilyHintBarStyle.COMPACT].
- *
- * The shared bar's compact mode only swaps `labelMedium` for `labelSmall`, which
- * leaves the two-row grid roughly the same height. Compact therefore keeps all
- * hints but tightens the line box, row padding and bar padding, and caps labels
- * at one line so the setting is visibly smaller. DEFAULT and OFF stay entirely
- * on the shared implementation.
+ * Compatibility adapter forwarding legacy `HintBar(hints)` calls to the v2
+ * 3-zone [SoftkeyBar] (which natively supports DEFAULT, COMPACT, and OFF).
  */
 @Composable
 fun HintBar(hints: List<Hint>, modifier: Modifier = Modifier) {
-    if (LocalFamilyHintBarStyle.current != FamilyHintBarStyle.COMPACT || hints.isEmpty()) {
-        FamilyHintBar(hints = hints, modifier = modifier)
-        return
-    }
-    CompactHintBar(hints = hints, modifier = modifier)
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun CompactHintBar(hints: List<Hint>, modifier: Modifier = Modifier) {
-    val textStyle = MaterialTheme.typography.labelSmall.copy(lineHeight = 14.sp)
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag("hint-bar")
-            .background(
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp),
-            )
-            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
-            .padding(horizontal = 14.dp, vertical = 2.dp),
-    ) {
-        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-            // Keep the shared bar's narrow-width rule so every hint still
-            // renders at the 200 dp binding width.
-            if (maxWidth < 212.dp || hints.size <= 1) {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    hints.forEach { hint ->
-                        CompactHintChip(
-                            hint = hint,
-                            textStyle = textStyle,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                }
-            } else {
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    hints.forEach { hint ->
-                        CompactHintChip(hint = hint, textStyle = textStyle)
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun CompactHintChip(
-    hint: Hint,
-    textStyle: TextStyle,
-    modifier: Modifier = Modifier,
-) {
-    Row(
-        modifier = modifier
-            .testTag("hint-${hint.key}")
-            .focusProperties { canFocus = false }
-            .clickable(enabled = hint.onClick != null) { hint.onClick?.invoke() },
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
-    ) {
-        Keycap(label = hint.key, compact = true, tonal = true)
-        Text(
-            text = hint.label,
-            style = textStyle,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+    val softkeys = hints.take(3).map { Softkey(it.key, it.label, it.onClick) }
+    when (softkeys.size) {
+        0 -> SoftkeyBar(modifier = modifier)
+        1 -> SoftkeyBar(center = softkeys[0], modifier = modifier)
+        2 -> SoftkeyBar(left = softkeys[0], right = softkeys[1], modifier = modifier)
+        else -> SoftkeyBar(left = softkeys[0], center = softkeys[1], right = softkeys[2], modifier = modifier)
     }
 }

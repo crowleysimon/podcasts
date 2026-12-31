@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -31,6 +30,8 @@ import com.crowleysimon.podcasts.data.ChapterEntity
 import com.crowleysimon.podcasts.feed.ChapterRefresher
 import com.crowleysimon.family.ui.components.DpadList
 import com.crowleysimon.family.ui.components.EmptyState
+import com.crowleysimon.family.ui.components.HardwareProgressBar
+import com.crowleysimon.family.ui.icons.FamilyIcons
 import com.crowleysimon.family.ui.components.FocusableRow
 import com.crowleysimon.family.ui.components.HintBar
 import com.crowleysimon.family.ui.components.ScreenHeader
@@ -95,13 +96,9 @@ internal fun ChapterRow(
                     color = MaterialTheme.colorScheme.onSurface,
                 )
                 if (current) {
-                    LinearProgressIndicator(
-                        progress = { progress },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(3.dp),
-                        color = MaterialTheme.colorScheme.primary,
-                        trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                    HardwareProgressBar(
+                        progress = progress,
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
             }
@@ -134,6 +131,7 @@ fun ChaptersScreen(
         if (chapters.isEmpty()) {
             EmptyState(
                 title = stringResource(R.string.chapters_empty),
+                icon = FamilyIcons.MusicNote,
                 modifier = Modifier.weight(1f),
             )
         } else {

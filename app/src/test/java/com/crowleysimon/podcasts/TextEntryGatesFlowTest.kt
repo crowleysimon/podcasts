@@ -177,7 +177,7 @@ class TextEntryGatesFlowTest {
         openSearch()
         type("intents")
         press(KeyEvent.KEYCODE_DPAD_CENTER)
-        composeRule.waitUntilExactlyOneExists(hasText("IN YOUR SUBSCRIPTIONS"), timeoutMillis = 5_000)
+        composeRule.waitUntilExactlyOneExists(hasText("In your subscriptions"), timeoutMillis = 5_000)
         // The field keeps focus when no iTunes results arrive, so Down moves to
         // the local result and re-enables the shortcuts.
         press(KeyEvent.KEYCODE_DPAD_DOWN)

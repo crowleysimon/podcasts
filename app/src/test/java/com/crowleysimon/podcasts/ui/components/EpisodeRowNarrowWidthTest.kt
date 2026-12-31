@@ -102,13 +102,13 @@ class EpisodeRowNarrowWidthTest {
         val artwork = composeRule
             .onNodeWithTag("episode-artwork", useUnmergedTree = true)
             .getUnclippedBoundsInRoot()
-        assertEquals(48f, artwork.height.value, 1f)
+        assertEquals(46f, artwork.height.value, 1f)
 
         val titleColumn = composeRule
             .onNodeWithTag("episode-title-column", useUnmergedTree = true)
             .getUnclippedBoundsInRoot()
-        // 385 - 2*8 outer - 2*12 inner - 48 artwork - 12 gap = 285dp with family-ui FocusableRow.
-        assertEquals(285f, titleColumn.width.value, 1f)
+        // v2 flush row: 385 - 2*11 inner - 46 artwork - 10 gap = 307dp.
+        assertEquals(307f, titleColumn.width.value, 1f)
     }
 
     private fun setRow(width: Dp) {
