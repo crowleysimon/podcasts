@@ -61,6 +61,16 @@ class ChaptersClientTest {
     }
 
     @Test
+    fun `a response over the byte cap fails before parsing`() = runTest {
+        val body = "{\"chapters\":[]}" + " ".repeat(HttpChaptersClient.MAX_BODY_BYTES.toInt())
+        server.enqueue(MockResponse().setResponseCode(200).setBody(body))
+
+        val error = runCatching { client.fetch(server.url("/huge.json").toString()) }.exceptionOrNull()
+
+        assertTrue(error is java.io.IOException)
+    }
+
+    @Test
     fun `a malformed body fails the fetch`() = runTest {
         server.enqueue(
             MockResponse().setResponseCode(200).setBody("""{"chapters": [{"startTime": 1"""),

@@ -90,6 +90,7 @@ class ChaptersScreenTest {
     }
 
     private val viewModels = mutableListOf<EpisodeViewModel>()
+    private val connections = mutableListOf<FixedConnection>()
     private var closed = 0
     private var seeks = 0
 
@@ -109,11 +110,12 @@ class ChaptersScreenTest {
     @After
     fun tearDown() {
         viewModels.forEach { it.viewModelScope.cancel() }
+        connections.forEach { it.release() }
+        scope.cancel()
         drainMainLooperUntil { viewModels.all { it.viewModelScope.coroutineContext[Job]?.isCompleted == true } }
         runBlocking {
             viewModels.forEach { it.viewModelScope.coroutineContext[Job]?.join() }
         }
-        scope.cancel()
         database.close()
     }
 
@@ -174,7 +176,7 @@ class ChaptersScreenTest {
                 positionMs = positionMs,
                 durationMs = 600_000,
             ),
-        )
+        ).also { connections += it }
         val downloads = DownloadRepository(database.podcastDao(), clock, context)
         val viewModel = EpisodeViewModel(
             episodes = episodes,
@@ -282,6 +284,7 @@ class ChaptersScreenTest {
         }
         val downloads = DownloadRepository(database.podcastDao(), clock, context)
         val connection = FixedConnection(context, scope, PlayerState(currentEpisodeId = "bare"))
+            .also { connections += it }
         val viewModel = EpisodeViewModel(
             episodes = episodes,
             podcasts = podcasts,

@@ -24,6 +24,7 @@ import androidx.media3.session.MediaLibraryService.MediaLibrarySession
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSession.MediaItemsWithStartPosition
 import androidx.media3.session.SessionCommand
+import androidx.media3.session.SessionError
 import androidx.media3.session.SessionResult
 import com.crowleysimon.podcasts.MainActivity
 import com.crowleysimon.podcasts.R
@@ -35,6 +36,7 @@ import com.crowleysimon.podcasts.data.QueueRepository
 import com.crowleysimon.podcasts.diagnostics.DiagnosticLog
 import com.crowleysimon.podcasts.downloads.DownloadEnqueuer
 import com.crowleysimon.podcasts.downloads.StorageManager
+import com.crowleysimon.podcasts.di.TransferClient
 import com.crowleysimon.podcasts.network.NetworkStatus
 import com.crowleysimon.podcasts.playback.library.LibrarySessionCallback
 import com.crowleysimon.podcasts.playback.library.PodcastLibrary
@@ -47,6 +49,7 @@ import java.time.Clock
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -54,7 +57,6 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 
 internal fun playbackMediaButtonPreferences(backSeconds: Int, forwardSeconds: Int): List<CommandButton> = listOf(
@@ -99,7 +101,7 @@ class PlaybackService : MediaLibraryService() {
     @Inject lateinit var storage: StorageManager
     @Inject lateinit var settings: SettingsStore
     @Inject lateinit var clock: Clock
-    @Inject lateinit var client: OkHttpClient
+    @Inject @TransferClient lateinit var client: OkHttpClient
     @Inject lateinit var renderersFactory: PodcastRenderersFactory
 
     // Restricted to the Media3 library group; injected as a seam so tests can give
@@ -115,6 +117,9 @@ class PlaybackService : MediaLibraryService() {
     @Inject lateinit var log: DiagnosticLog
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val persistenceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val finalFlush = FinalPlaybackFlush(persistenceScope)
+    private val controllerPolicy by lazy { PlaybackControllerPolicy(packageName) }
     private var player: ExoPlayer? = null
     private var mediaSession: MediaLibrarySession? = null
     private var synchronizer: QueueSynchronizer? = null
@@ -123,6 +128,7 @@ class PlaybackService : MediaLibraryService() {
     private var stateWriter: PlaybackStateWriter? = null
     private var statsRecorder: ListeningSessionRecorder? = null
     private var policyWatcher: PlaybackPolicyWatcher? = null
+    private var smartDownloadJob: Job? = null
     private var currentSkipLastMs = 0L
     private var chapterTargetMs: Long? = null
     private var finishingOutro = false
@@ -177,24 +183,33 @@ class PlaybackService : MediaLibraryService() {
                     isPlaying = exoPlayer.isPlaying,
                 )
             },
-        ).also { it.start(serviceScope) }
+        )
         sleepTimer = SleepTimer(
             scope = serviceScope,
             onMinuteExpired = { exoPlayer.pause() },
             onEndOfEpisodeChanged = { enabled -> exoPlayer.setPauseAtEndOfMediaItems(enabled) },
         )
         synchronizer = QueueSynchronizer(Media3QueuePlaylist(exoPlayer), PlaybackMediaItems::forEntry)
-        mediaSession = MediaLibrarySession.Builder(this, exoPlayer, object : LibrarySessionCallback(library, serviceScope, this) {
+        mediaSession = MediaLibrarySession.Builder(this, exoPlayer, object : LibrarySessionCallback(
+            library = library,
+            scope = serviceScope,
+            context = this,
+            controllerPolicy = controllerPolicy,
+        ) {
             override fun onConnect(
                 session: MediaSession,
                 controller: MediaSession.ControllerInfo,
             ): MediaSession.ConnectionResult {
                 val commands = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS
                     .buildUpon()
-                    .add(SessionCommand(SleepTimer.ACTION_SET_SLEEP_TIMER, Bundle.EMPTY))
-                    .add(SessionCommand(SleepTimer.ACTION_GET_SLEEP_TIMER, Bundle.EMPTY))
-                    .add(SessionCommand(SleepTimer.ACTION_EXTEND_SLEEP_TIMER, Bundle.EMPTY))
-                    .add(SessionCommand(ACTION_PLAY_EPISODE, Bundle.EMPTY))
+                    .apply {
+                        if (controllerPolicy.capabilities(controller).customCommands) {
+                            add(SessionCommand(SleepTimer.ACTION_SET_SLEEP_TIMER, Bundle.EMPTY))
+                            add(SessionCommand(SleepTimer.ACTION_GET_SLEEP_TIMER, Bundle.EMPTY))
+                            add(SessionCommand(SleepTimer.ACTION_EXTEND_SLEEP_TIMER, Bundle.EMPTY))
+                            add(SessionCommand(ACTION_PLAY_EPISODE, Bundle.EMPTY))
+                        }
+                    }
                     .build()
                 return MediaSession.ConnectionResult.AcceptedResultBuilder(session, controller)
                     .setAvailableSessionCommands(commands)
@@ -206,8 +221,12 @@ class PlaybackService : MediaLibraryService() {
                 controller: MediaSession.ControllerInfo,
                 customCommand: SessionCommand,
                 args: Bundle,
-            ): ListenableFuture<SessionResult> = when (customCommand.customAction) {
-                SleepTimer.ACTION_SET_SLEEP_TIMER -> {
+            ): ListenableFuture<SessionResult> = when {
+                !controllerPolicy.capabilities(controller).customCommands -> Futures.immediateFuture(
+                    SessionResult(SessionError.ERROR_PERMISSION_DENIED),
+                )
+
+                customCommand.customAction == SleepTimer.ACTION_SET_SLEEP_TIMER -> {
                     val preset = SleepTimerPreset.fromName(args.getString(SleepTimer.KEY_SLEEP_PRESET))
                     sleepTimer?.set(preset)
                     val currentId = player?.currentMediaItem?.mediaId
@@ -219,17 +238,17 @@ class PlaybackService : MediaLibraryService() {
                     Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
                 }
 
-                SleepTimer.ACTION_EXTEND_SLEEP_TIMER -> {
+                customCommand.customAction == SleepTimer.ACTION_EXTEND_SLEEP_TIMER -> {
                     sleepTimer?.extend(args.getInt(SleepTimer.KEY_SLEEP_EXTEND_MINUTES))
                     Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
                 }
 
-                SleepTimer.ACTION_GET_SLEEP_TIMER -> {
+                customCommand.customAction == SleepTimer.ACTION_GET_SLEEP_TIMER -> {
                     broadcastSleepTimer()
                     Futures.immediateFuture(SessionResult(SessionResult.RESULT_SUCCESS))
                 }
 
-                ACTION_PLAY_EPISODE -> {
+                customCommand.customAction == ACTION_PLAY_EPISODE -> {
                     val episodeId = args.getString(KEY_PLAY_EPISODE_ID)
                     val startPositionMs = args.getLong(KEY_START_POSITION_MS, -1L)
                         .takeIf { it >= 0 }
@@ -268,6 +287,9 @@ class PlaybackService : MediaLibraryService() {
                 controller: MediaSession.ControllerInfo,
                 mediaItems: List<MediaItem>,
             ): ListenableFuture<List<MediaItem>> {
+                if (!controllerPolicy.capabilities(controller).queueMutations) {
+                    return Futures.immediateFuture(emptyList())
+                }
                 val primary = mediaItems.firstOrNull()
                     ?: return Futures.immediateFuture(emptyList())
                 val future = SettableFuture.create<List<MediaItem>>()
@@ -310,6 +332,9 @@ class PlaybackService : MediaLibraryService() {
                 startIndex: Int,
                 startPositionMs: Long,
             ): ListenableFuture<MediaItemsWithStartPosition> {
+                if (!controllerPolicy.capabilities(controller).queueMutations) {
+                    return Futures.immediateFuture(MediaItemsWithStartPosition(emptyList(), 0, 0))
+                }
                 val future = SettableFuture.create<MediaItemsWithStartPosition>()
                 serviceScope.launch {
                     val episodeId = episodeIdToStart(mediaItems, startIndex)
@@ -409,15 +434,6 @@ class PlaybackService : MediaLibraryService() {
                 .build(),
         )
         exoPlayer.addListener(playerListener)
-        stateWriter?.start {
-            val current = exoPlayer.currentMediaItem
-            PlaybackSnapshot(
-                episodeId = current?.mediaId,
-                positionMs = exoPlayer.currentPosition,
-                durationMs = exoPlayer.duration,
-                isPlaying = exoPlayer.isPlaying,
-            )
-        }
         serviceScope.launch {
             queue.observeQueueEntries().collect { entries ->
                 synchronizer?.sync(entries, exoPlayer.currentPosition)
@@ -432,12 +448,9 @@ class PlaybackService : MediaLibraryService() {
             }
         }
         serviceScope.launch {
-            settings.smartDownload.collect { smartDownloadEnabled = it }
-        }
-        serviceScope.launch {
-            while (isActive) {
-                delay(SMART_DOWNLOAD_TICK_MS)
-                maybeSmartDownload()
+            settings.smartDownload.collect {
+                smartDownloadEnabled = it
+                updateActivePlaybackWork()
             }
         }
         serviceScope.launch {
@@ -478,10 +491,14 @@ class PlaybackService : MediaLibraryService() {
             durationMs = { exoPlayer.duration },
             skipLastMs = { currentSkipLastMs },
             chapterTargetMs = { chapterTargetMs },
-            onOutroReached = { finishFromOutro() },
+            onOutroReached = {
+                // Removing the outro item can make isPlaying false, which stops the
+                // watcher. Do not cancel its one-shot completion before the queue write.
+                serviceScope.launch { finishFromOutro() }
+            },
             onChapterReached = { finishChapterTimer() },
         )
-        policyWatcher?.start()
+        updateActivePlaybackWork()
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaLibrarySession? = mediaSession
@@ -501,18 +518,29 @@ class PlaybackService : MediaLibraryService() {
         log.info("playback", "PlaybackService destroyed")
         val current = player?.currentMediaItem
         val position = player?.currentPosition ?: 0
-        if (current != null && position > 0) {
-            runBlocking { episodes.savePlaybackPosition(current.mediaId, position) }
-        }
-        runBlocking { statsRecorder?.stop() }
         stateWriter?.stop()
+        policyWatcher?.stop()
+        smartDownloadJob?.cancel()
+        smartDownloadJob = null
         sleepTimer?.stop()
         volumeBoost?.release()
+        player?.removeListener(playerListener)
         mediaSession?.release()
         player?.release()
         mediaSession = null
         player = null
         serviceScope.cancel()
+        finalFlush.start(
+            savePosition = {
+                if (current != null && position > 0) {
+                    episodes.savePlaybackPosition(current.mediaId, position)
+                }
+            },
+            closeListeningSession = { statsRecorder?.stop() },
+            onComplete = { completed ->
+                if (!completed) log.warn("playback", "Final playback persistence did not complete within its bound")
+            },
+        )
         super.onDestroy()
     }
 
@@ -532,6 +560,7 @@ class PlaybackService : MediaLibraryService() {
                 "playback",
                 "PlaybackService media item=${mediaItem?.mediaId ?: "-"} reason=$reason",
             )
+            updateActivePlaybackWork()
             val heldEpisodeId = outroPauseEpisodeId
             if (heldEpisodeId != null && mediaItem?.mediaId != heldEpisodeId) {
                 outroPauseEpisodeId = null
@@ -584,9 +613,15 @@ class PlaybackService : MediaLibraryService() {
                 sleepTimer?.clearIfAtEnd()
                 serviceScope.launch { onEpisodeEnded() }
             }
+            updateActivePlaybackWork()
+        }
+
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            updateActivePlaybackWork()
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
+            updateActivePlaybackWork()
             log.info(
                 "playback",
                 "PlaybackService isPlaying=$isPlaying " +
@@ -649,6 +684,58 @@ class PlaybackService : MediaLibraryService() {
             serviceScope.launch {
                 volumeBoost?.update(settings.volumeBoost.first(), audioSessionId)
             }
+        }
+    }
+
+    private fun updateActivePlaybackWork() {
+        val exoPlayer = player ?: return
+        // Media3 sets isPlaying false while playWhenReady remains true and buffering.
+        // Such a paused wait needs no 500ms/1s/10s UI or persistence polling.
+        val active = exoPlayer.isPlaying
+        if (active) {
+            stateWriter?.start {
+                val current = exoPlayer.currentMediaItem
+                PlaybackSnapshot(
+                    episodeId = current?.mediaId,
+                    positionMs = exoPlayer.currentPosition,
+                    durationMs = exoPlayer.duration,
+                    isPlaying = exoPlayer.isPlaying,
+                )
+            }
+            statsRecorder?.start(serviceScope)
+            policyWatcher?.start()
+        } else {
+            stateWriter?.stop()
+            policyWatcher?.stop()
+            serviceScope.launch {
+                val current = exoPlayer.currentMediaItem
+                stateWriter?.persist(
+                    PlaybackSnapshot(
+                        episodeId = current?.mediaId,
+                        positionMs = exoPlayer.currentPosition,
+                        durationMs = exoPlayer.duration,
+                        isPlaying = exoPlayer.isPlaying,
+                    ),
+                )
+                statsRecorder?.stop()
+            }
+        }
+
+        // Buffering still has playback demand, but must not drive position/statistics ticks.
+        // Only an intentional pause (playWhenReady=false) or no item stops smart downloads.
+        if (smartDownloadEnabled && exoPlayer.playWhenReady && exoPlayer.currentMediaItem != null) {
+            if (smartDownloadJob?.isActive != true) {
+                smartDownloadJob = serviceScope.launch {
+                    maybeSmartDownload()
+                    while (isActive) {
+                        delay(SMART_DOWNLOAD_TICK_MS)
+                        maybeSmartDownload()
+                    }
+                }
+            }
+        } else {
+            smartDownloadJob?.cancel()
+            smartDownloadJob = null
         }
     }
 
@@ -728,7 +815,8 @@ class PlaybackService : MediaLibraryService() {
         enqueuer.enqueue(episodeId, expedited = true)
     }
 
-    private suspend fun persistCurrentPosition() {        val current = player?.currentMediaItem ?: return
+    private suspend fun persistCurrentPosition() {
+        val current = player?.currentMediaItem ?: return
         stateWriter?.persist(
             PlaybackSnapshot(
                 episodeId = current.mediaId,

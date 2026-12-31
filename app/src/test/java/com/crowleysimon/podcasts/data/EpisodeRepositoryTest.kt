@@ -7,6 +7,7 @@ import com.crowleysimon.podcasts.feed.ParsedEpisode
 import com.crowleysimon.podcasts.feed.ParsedPodcast
 import java.time.Clock
 import java.time.Instant
+import java.lang.reflect.Proxy
 import java.time.ZoneId
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -248,6 +249,55 @@ class EpisodeRepositoryTest {
 
         assertEquals("https://example.com/new.json", episodes.getEpisode(episodeId)!!.chaptersUrl)
         assertEquals(0, database.podcastDao().chaptersForEpisode(episodeId).size)
+    }
+
+    @Test
+    fun `refresh transaction rolls back chapter and episode writes when podcast write fails`() = runTest {
+        val podcastId = podcasts.addPodcast("Example", "https://example.com/feed", null, null, null, null)
+        val podcast = podcasts.getPodcast(podcastId)!!
+        val oldFeed = ParsedPodcast(
+            title = "Example",
+            author = null,
+            descriptionHtml = null,
+            imageUrl = null,
+            siteUrl = null,
+            episodes = listOf(parsedEpisode("https://example.com/old.json")),
+        )
+        episodes.applyRefreshResult(podcast, oldFeed, 1_000, null, null)
+        val episodeId = database.podcastDao().episodesForPodcast(podcastId).single().id
+        database.podcastDao().insertChapters(
+            listOf(ChapterEntity("c1", episodeId, 0, "Intro", null, "JSON", 1)),
+        )
+        // The unique feed URL constraint is not checked until the podcast write, after
+        // the changed-chapter deletion and new episode/chapter writes in the transaction.
+        val duplicateFeedUrl = "https://example.com/${podcastId}.xml"
+        database.openHelper.writableDatabase.execSQL(
+            "INSERT INTO podcasts (id, title, feedUrl, autoDownload, autoDownloadCount, notifyNewEpisodes, " +
+                "skipFirstMs, skipLastMs, createdAt, updatedAt) VALUES (?, ?, ?, 0, 3, 1, 0, 0, 1, 1)",
+            arrayOf("conflicting-show", "Conflicting show", duplicateFeedUrl),
+        )
+        val failure = runCatching {
+            episodes.applyRefreshResult(
+                podcast.copy(feedUrl = duplicateFeedUrl),
+                oldFeed.copy(
+                    title = "Updated title",
+                    episodes = listOf(parsedEpisode("https://example.com/new.json")),
+                ),
+                2_000,
+                "new-etag",
+                null,
+            )
+        }.exceptionOrNull()
+
+        assertTrue(failure.toString(), failure is android.database.sqlite.SQLiteException)
+        assertEquals("https://example.com/old.json", episodes.getEpisode(episodeId)!!.chaptersUrl)
+        assertTrue(
+            database.podcastDao().episodesForPodcast(podcastId)
+                .none { it.chaptersUrl == "https://example.com/new.json" },
+        )
+        assertEquals(listOf("c1"), database.podcastDao().chaptersForEpisode(episodeId).map { it.id })
+        assertEquals("Example", podcasts.getPodcast(podcastId)!!.title)
+        assertNull(podcasts.getPodcast(podcastId)!!.etag)
     }
 
     @Test

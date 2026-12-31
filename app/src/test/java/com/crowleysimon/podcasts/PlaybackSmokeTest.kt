@@ -5,7 +5,6 @@ import android.view.KeyEvent
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -22,7 +21,7 @@ import com.crowleysimon.podcasts.playback.PlaybackCoordinator
 import com.crowleysimon.podcasts.playback.SleepTimerPreset
 import com.crowleysimon.podcasts.playback.library.PodcastLibrary
 import com.crowleysimon.podcasts.testing.PlaybackServiceRule
-import com.crowleysimon.podcasts.testing.dispatchKey
+import com.crowleysimon.podcasts.testing.robots.PodcastsAppRobot
 import com.crowleysimon.podcasts.testing.testMp3CodecConfig
 import com.crowleysimon.podcasts.testing.writeSilenceWav
 import dagger.hilt.android.testing.HiltAndroidRule
@@ -60,7 +59,9 @@ class PlaybackSmokeTest {
     val codecs = testMp3CodecConfig()
 
     @get:Rule(order = 3)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val app = PodcastsAppRobot()
+
+    private val composeRule get() = app.composeRule
 
     @Inject
     lateinit var podcasts: PodcastRepository
@@ -161,7 +162,7 @@ class PlaybackSmokeTest {
             },
         ) { "the episode did not start playing" }
 
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_CALL) }
+        app.pressKey(KeyEvent.KEYCODE_CALL)
         check(
             playbackRule.pumpUntil(timeoutMs = 5_000) { !connection.state.value.isPlaying },
         ) { "the call key did not pause playback" }
@@ -197,7 +198,7 @@ class PlaybackSmokeTest {
             },
         ) { "the episode did not start playing" }
 
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_CALL) }
+        app.pressKey(KeyEvent.KEYCODE_CALL)
         check(
             playbackRule.pumpUntil(timeoutMs = 5_000) { !connection.state.value.isPlaying },
         ) { "the call key did not pause playback" }
@@ -230,7 +231,7 @@ class PlaybackSmokeTest {
             },
         ) { "playback did not pass the 500 ms mark" }
 
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_CALL) }
+        app.pressKey(KeyEvent.KEYCODE_CALL)
         check(
             playbackRule.pumpUntil(timeoutMs = 5_000) { !connection.state.value.isPlaying },
         ) { "the call key did not pause playback" }
@@ -277,7 +278,7 @@ class PlaybackSmokeTest {
         // host never renders in this harness".
         composeRule.waitUntilExactlyOneExists(hasTestTag("mini-player-row"), timeoutMillis = 5_000)
 
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_STAR) }
+        app.pressKey(KeyEvent.KEYCODE_STAR)
         composeRule.waitUntilExactlyOneExists(hasText("9 Search"), timeoutMillis = 5_000)
         composeRule.onNodeWithText("9 Search").performClick()
         composeRule.waitUntilExactlyOneExists(hasText("Search: "), timeoutMillis = 5_000)
@@ -295,11 +296,11 @@ class PlaybackSmokeTest {
             },
         ) { "the episode did not start playing" }
 
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_POUND) }
+        app.pressKey(KeyEvent.KEYCODE_POUND)
         composeRule.waitUntilExactlyOneExists(hasText("Now Playing"), timeoutMillis = 5_000)
         composeRule.onNodeWithText("Now Playing").assertIsDisplayed()
 
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_POUND) }
+        app.pressKey(KeyEvent.KEYCODE_POUND)
         composeRule.waitUntilDoesNotExist(hasText("Now Playing"), timeoutMillis = 5_000)
         composeRule.waitUntilExactlyOneExists(hasText("Podcasts"), timeoutMillis = 5_000)
         composeRule.onNodeWithText("Podcasts").assertIsDisplayed()
@@ -799,7 +800,7 @@ class PlaybackSmokeTest {
         useLongTransportMedia()
         loadPausedEpisodeAt(20_000)
 
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_POUND) }
+        app.pressKey(KeyEvent.KEYCODE_POUND)
         composeRule.waitUntilExactlyOneExists(hasTestTag("transport-back"), timeoutMillis = 5_000)
         composeRule.onNodeWithTag("transport-back").performClick()
 
@@ -815,7 +816,7 @@ class PlaybackSmokeTest {
         useLongTransportMedia()
         loadPausedEpisodeAt(5_000)
 
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_POUND) }
+        app.pressKey(KeyEvent.KEYCODE_POUND)
         composeRule.waitUntilExactlyOneExists(hasTestTag("transport-forward"), timeoutMillis = 5_000)
         composeRule.onNodeWithTag("transport-forward").performClick()
 
@@ -831,7 +832,7 @@ class PlaybackSmokeTest {
         useLongTransportMedia()
         loadPausedEpisodeAt(1_000)
 
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_POUND) }
+        app.pressKey(KeyEvent.KEYCODE_POUND)
         composeRule.waitUntilExactlyOneExists(hasTestTag("transport-toggle"), timeoutMillis = 5_000)
         composeRule.onNodeWithTag("transport-toggle").performClick()
 

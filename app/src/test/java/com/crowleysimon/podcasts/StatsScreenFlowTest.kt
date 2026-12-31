@@ -1,19 +1,14 @@
 package com.crowleysimon.podcasts
 
 import android.view.KeyEvent
-import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelected
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.pressKey
 import com.crowleysimon.podcasts.data.ListeningSessionEntity
 import com.crowleysimon.podcasts.data.ListeningStatsRepository
 import com.crowleysimon.podcasts.data.PodcastsDatabase
-import com.crowleysimon.podcasts.testing.dispatchKey
+import com.crowleysimon.podcasts.testing.robots.PodcastsAppRobot
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
@@ -47,7 +42,9 @@ class StatsScreenFlowTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val app = PodcastsAppRobot()
+
+    private val composeRule get() = app.composeRule
 
     @Inject
     lateinit var stats: ListeningStatsRepository
@@ -83,20 +80,17 @@ class StatsScreenFlowTest {
     }
 
     private fun press(keyCode: Int) {
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(keyCode) }
-        composeRule.waitForIdle()
+        app.pressKey(keyCode)
+        app.waitForIdle()
     }
 
     private fun openStats() {
-        composeRule.waitUntilExactlyOneExists(hasText("Podcasts"), timeoutMillis = 5_000)
-        press(KeyEvent.KEYCODE_STAR)
-        composeRule.waitUntilExactlyOneExists(hasText("8 Settings", substring = true), timeoutMillis = 5_000)
-        press(KeyEvent.KEYCODE_8)
-        composeRule.waitUntilExactlyOneExists(hasText("Theme: ", substring = true), timeoutMillis = 5_000)
+        app.home.awaitLoaded()
+        app.moreMenu.openSettingsByKey()
 
         // Up wraps from Theme to Version, then Licences, then Stats; OK opens it.
-        repeat(3) { composeRule.onRoot().performKeyInput { pressKey(Key.DirectionUp) } }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        repeat(3) { app.dpadUp() }
+        app.dpadCenter()
         composeRule.waitUntilExactlyOneExists(hasText("Time listened"), timeoutMillis = 5_000)
     }
 
@@ -126,29 +120,30 @@ class StatsScreenFlowTest {
 
         // The list owns focus on entry: Down moves the highlight and Up brings it back.
         assertRowSelected("Time listened")
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.waitForIdle()
+        app.dpadDown()
+        app.waitForIdle()
         assertRowSelected("Time saved")
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionUp) }
-        composeRule.waitForIdle()
+        app.dpadUp()
+        app.waitForIdle()
         assertRowSelected("Time listened")
 
         // The read-only recipe: OK activates nothing and must not leave the screen.
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        composeRule.waitForIdle()
+        app.dpadCenter()
+        app.waitForIdle()
         assertRowSelected("Time listened")
 
         // `#` is the app's secondary global key: it opens the player from Stats
         // and a second `#` closes it again, landing back on Stats.
-        press(KeyEvent.KEYCODE_POUND)
-        composeRule.waitUntilExactlyOneExists(hasText("Now Playing"), timeoutMillis = 5_000)
-        press(KeyEvent.KEYCODE_POUND)
+        app.openNowPlaying()
+        app.nowPlaying.close()
+        app.waitForIdle()
         composeRule.waitUntilExactlyOneExists(hasText("Time listened"), timeoutMillis = 5_000)
 
         // Back goes up one screen, to Settings. Settings restores the tail
         // position it had when Stats was opened, so the wait must target a
         // visible tail row rather than the off-screen Theme row.
-        press(KeyEvent.KEYCODE_BACK)
+        app.back()
+        app.waitForIdle()
         composeRule.waitUntilExactlyOneExists(hasText("Open source licences"), timeoutMillis = 5_000)
     }
 }

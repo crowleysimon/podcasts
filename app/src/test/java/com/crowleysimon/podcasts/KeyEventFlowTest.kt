@@ -5,7 +5,6 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import com.crowleysimon.podcasts.data.DownloadState
 import com.crowleysimon.podcasts.data.EpisodeEntity
@@ -15,8 +14,7 @@ import com.crowleysimon.podcasts.downloads.DownloadScheduler
 import com.crowleysimon.podcasts.testing.FakeDownloadScheduler
 import com.crowleysimon.podcasts.testing.FakeRefresher
 import com.crowleysimon.podcasts.testing.assertConsumed
-import com.crowleysimon.podcasts.testing.dispatchKey
-import com.crowleysimon.podcasts.testing.holdKeyEvents
+import com.crowleysimon.podcasts.testing.robots.PodcastsAppRobot
 import com.crowleysimon.podcasts.work.Refresher
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
@@ -56,7 +54,9 @@ class KeyEventFlowTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val app = PodcastsAppRobot()
+
+    private val composeRule get() = app.composeRule
 
     @Inject
     lateinit var podcasts: PodcastRepository
@@ -135,8 +135,8 @@ class KeyEventFlowTest {
     }
 
     private fun press(keyCode: Int, repeatCount: Int = 0) {
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(keyCode, repeatCount) }
-        composeRule.waitForIdle()
+        app.pressKey(keyCode, repeatCount)
+        app.waitForIdle()
     }
 
     /**
@@ -146,23 +146,16 @@ class KeyEventFlowTest {
      * `runOnUiThread` block: the frame boundary has to be a real idle *between*
      * two main-thread tasks, not a `waitForIdle` called from inside one.
      */
-    private fun hold(keyCode: Int, repeats: Int) {
-        for (event in holdKeyEvents(keyCode, repeats)) {
-            composeRule.runOnUiThread { composeRule.activity.dispatchKeyEvent(event) }
-            composeRule.waitForIdle()
-        }
-    }
+    private fun hold(keyCode: Int, repeats: Int) = app.holdKey(keyCode, repeats)
 
-    private fun waitHome() {
-        composeRule.waitUntilExactlyOneExists(hasText("Podcasts"), timeoutMillis = 5_000)
-    }
+    private fun waitHome() = app.home.awaitLoaded()
 
     private fun openEpisode() {
         waitHome()
         composeRule.waitUntilExactlyOneExists(hasText(EPISODE_TITLE), timeoutMillis = 5_000)
         composeRule.onNodeWithText(EPISODE_TITLE).assertIsDisplayed()
         press(KeyEvent.KEYCODE_DPAD_CENTER)
-        composeRule.waitUntilExactlyOneExists(hasText("1 Play/Resume"), timeoutMillis = 5_000)
+        app.episode.awaitShown()
     }
 
     // --------------------------------------------------------- a single press
@@ -225,11 +218,8 @@ class KeyEventFlowTest {
 
     /** [keyCode], returning whether the app consumed the press. */
     private fun keyConsumed(keyCode: Int, repeatCount: Int = 0): Boolean {
-        var consumed = false
-        composeRule.runOnUiThread {
-            consumed = composeRule.activity.dispatchKey(keyCode, repeatCount)
-        }
-        composeRule.waitForIdle()
+        val consumed = app.pressKey(keyCode, repeatCount)
+        app.waitForIdle()
         return consumed
     }
 

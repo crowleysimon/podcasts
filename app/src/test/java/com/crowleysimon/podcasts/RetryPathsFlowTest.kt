@@ -1,15 +1,7 @@
 package com.crowleysimon.podcasts
 
 import android.view.KeyEvent
-import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.performTextInput
-import androidx.compose.ui.test.pressKey
 import com.crowleysimon.podcasts.data.DownloadState
 import com.crowleysimon.podcasts.data.EpisodeEntity
 import com.crowleysimon.podcasts.data.PodcastRepository
@@ -19,7 +11,7 @@ import com.crowleysimon.podcasts.network.PodcastSearchClient
 import com.crowleysimon.podcasts.network.PodcastSearchResult
 import com.crowleysimon.podcasts.testing.FakeDownloadScheduler
 import com.crowleysimon.podcasts.testing.FakePodcastSearchClient
-import com.crowleysimon.podcasts.testing.dispatchKey
+import com.crowleysimon.podcasts.testing.robots.PodcastsAppRobot
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
@@ -46,7 +38,9 @@ class RetryPathsFlowTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val app = PodcastsAppRobot()
+
+    private val composeRule get() = app.composeRule
 
     @Inject
     lateinit var podcasts: PodcastRepository
@@ -116,24 +110,19 @@ class RetryPathsFlowTest {
         updatedAt = 1_000,
     )
 
-    private fun press(keyCode: Int) {
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(keyCode) }
-        composeRule.waitForIdle()
-    }
-
     private fun openMoreRow(number: Int, label: String) {
-        composeRule.waitUntilExactlyOneExists(hasText("Podcasts"), timeoutMillis = 5_000)
-        press(KeyEvent.KEYCODE_STAR)
+        app.home.awaitLoaded()
+        app.openMore()
         composeRule.waitUntilExactlyOneExists(hasText("$number $label", substring = true), timeoutMillis = 5_000)
-        press(KeyEvent.KEYCODE_0 + number)
-        composeRule.waitForIdle()
+        app.pressKey(KeyEvent.KEYCODE_0 + number)
+        app.waitForIdle()
     }
 
     private fun runSearch(query: String) {
         openMoreRow(9, "Search")
-        composeRule.waitUntilExactlyOneExists(hasSetTextAction(), timeoutMillis = 5_000)
-        composeRule.onNode(hasSetTextAction()).performTextInput(query)
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        app.search.awaitShown()
+        app.search.typeQuery(query)
+        app.dpadCenter()
     }
 
     // -------------------------------------------------------------------- X-4
@@ -162,8 +151,8 @@ class RetryPathsFlowTest {
                 country = null,
             ),
         )
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        app.dpadDown()
+        app.dpadCenter()
 
         composeRule.waitUntilExactlyOneExists(hasText("Recovered Show"), timeoutMillis = 10_000)
         assertEquals("the Retry row must rerun the query", 2, fakeSearch.calls)
@@ -177,11 +166,11 @@ class RetryPathsFlowTest {
         composeRule.waitUntilExactlyOneExists(hasText("Failed episode failed-one"), timeoutMillis = 5_000)
 
         // Selection starts on Retry all; one Down reaches the first failed row.
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        app.dpadDown()
+        app.dpadCenter()
 
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.waitForIdle()
+        app.await {
+            app.waitForIdle()
             fakeScheduler.enqueued.contains("failed-one")
         }
         assertEquals(
@@ -197,10 +186,10 @@ class RetryPathsFlowTest {
         composeRule.waitUntilExactlyOneExists(hasText("Retry all"), timeoutMillis = 5_000)
 
         // Selection starts on Retry all (first selectable row).
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        app.dpadCenter()
 
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.waitForIdle()
+        app.await {
+            app.waitForIdle()
             fakeScheduler.enqueued.containsAll(listOf("failed-one", "failed-two"))
         }
         composeRule.waitUntilExactlyOneExists(hasText("Retrying 2 downloads"), timeoutMillis = 5_000)

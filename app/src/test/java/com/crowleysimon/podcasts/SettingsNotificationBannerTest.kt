@@ -1,18 +1,12 @@
 package com.crowleysimon.podcasts
 
-import android.view.KeyEvent
-import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.pressKey
 import androidx.lifecycle.Lifecycle
 import com.crowleysimon.podcasts.notifications.NotificationPermission
 import com.crowleysimon.podcasts.settings.SettingsStore
 import com.crowleysimon.podcasts.testing.FakeNotificationPermission
-import com.crowleysimon.podcasts.testing.dispatchKey
 import com.crowleysimon.podcasts.testing.nextStartedIntent
+import com.crowleysimon.podcasts.testing.robots.PodcastsAppRobot
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
@@ -33,7 +27,9 @@ class SettingsNotificationBannerTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val app = PodcastsAppRobot()
+
+    private val composeRule get() = app.composeRule
 
     @Inject
     lateinit var settings: SettingsStore
@@ -55,9 +51,9 @@ class SettingsNotificationBannerTest {
         openSettings()
         composeRule.waitUntilExactlyOneExists(banner, timeoutMillis = 5_000)
 
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        app.dpadCenter()
 
-        composeRule.waitUntil(timeoutMillis = 5_000) {
+        app.await {
             composeRule.activity.nextStartedIntent()?.action ==
                 android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS
         }
@@ -76,10 +72,9 @@ class SettingsNotificationBannerTest {
     }
 
     private fun openSettings() {
-        composeRule.waitUntilExactlyOneExists(hasText("Podcasts"), timeoutMillis = 5_000)
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_STAR) }
-        composeRule.waitUntilExactlyOneExists(hasText("8 Settings"), timeoutMillis = 5_000)
-        repeat(7) { composeRule.onRoot().performKeyInput { pressKey(Key.DirectionDown) } }
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        app.home.awaitLoaded()
+        app.openMore()
+        repeat(7) { app.dpadDown() }
+        app.dpadCenter()
     }
 }

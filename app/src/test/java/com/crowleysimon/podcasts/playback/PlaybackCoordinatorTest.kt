@@ -3,6 +3,7 @@ package com.crowleysimon.podcasts.playback
 import android.content.Context
 import android.os.Bundle
 import androidx.media3.common.C
+import androidx.media3.session.MediaController
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.crowleysimon.podcasts.data.DownloadState
@@ -32,6 +33,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mockito.Mockito.RETURNS_DEEP_STUBS
+import org.mockito.Mockito.mock
 import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
@@ -48,12 +51,22 @@ class PlaybackCoordinatorTest {
         scope: CoroutineScope,
         initial: PlayerState = PlayerState.Empty,
     ) : PlaybackConnection(context, scope) {
+
         private val fake = MutableStateFlow(initial)
         override val state: StateFlow<PlayerState> = fake
         var controllerMediaItemId: String? = null
         val commands = mutableListOf<Pair<String, Bundle>>()
 
+        override suspend fun <T> withController(block: suspend (MediaController) -> T): T? =
+            block(mock(MediaController::class.java, RETURNS_DEEP_STUBS))
+
         override suspend fun currentMediaItemId(): String? = controllerMediaItemId
+
+        var chapterSeek: Pair<String, Long>? = null
+        internal override suspend fun seekToCurrentItem(positionMs: Long): Boolean {
+            chapterSeek = checkNotNull(controllerMediaItemId) to positionMs
+            return true
+        }
 
         override suspend fun sendCustomCommand(action: String, args: Bundle): Boolean {
             commands += action to args
@@ -248,6 +261,7 @@ class PlaybackCoordinatorTest {
         coordinator(connection).seekToChapter("e1", 300_000)
 
         assertTrue(connection.commands.isEmpty())
+        assertEquals("e1" to 300_000L, connection.chapterSeek)
         assertEquals(listOf("e1"), queue.queueEntries().map { it.episodeId })
     }
 

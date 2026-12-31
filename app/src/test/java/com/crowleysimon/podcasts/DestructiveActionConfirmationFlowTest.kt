@@ -1,11 +1,9 @@
 package com.crowleysimon.podcasts
 
 import android.content.Context
-import android.view.KeyEvent
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
@@ -14,7 +12,7 @@ import com.crowleysimon.podcasts.data.DownloadState
 import com.crowleysimon.podcasts.data.EpisodeEntity
 import com.crowleysimon.podcasts.data.PodcastRepository
 import com.crowleysimon.podcasts.data.PodcastsDatabase
-import com.crowleysimon.podcasts.testing.dispatchKey
+import com.crowleysimon.podcasts.testing.robots.PodcastsAppRobot
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
@@ -45,7 +43,9 @@ class DestructiveActionConfirmationFlowTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val app = PodcastsAppRobot()
+
+    private val composeRule get() = app.composeRule
 
     @Inject
     lateinit var podcasts: PodcastRepository
@@ -121,16 +121,11 @@ class DestructiveActionConfirmationFlowTest {
         assertEquals("confirming Mark all played must clear the unplayed count", 0, unplayedCount())
         composeRule.waitUntilDoesNotExist(hasText(MARK_ALL_MESSAGE), timeoutMillis = 5_000)
 
-        press(KeyEvent.KEYCODE_BACK)
-        composeRule.waitUntilExactlyOneExists(hasText("Filter: All"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText(EPISODE_TITLE, substring = true).performClick()
-        composeRule.waitUntilExactlyOneExists(hasText("1 Play/Resume"), timeoutMillis = 5_000)
+        app.back()
+        app.show.awaitShown()
+        app.episode.openFromList(EPISODE_TITLE)
 
-        composeRule.onNodeWithText("3 Delete download").performClick()
-        composeRule.waitUntilExactlyOneExists(
-            hasText(DELETE_DOWNLOAD_MESSAGE),
-            timeoutMillis = 5_000,
-        )
+        app.episode.requestDeleteDownload()
         assertEquals(
             "opening the confirmation must keep the download",
             DownloadState.DOWNLOADED.name,
@@ -143,14 +138,8 @@ class DestructiveActionConfirmationFlowTest {
         assertEquals("Cancel must keep the download state", DownloadState.DOWNLOADED.name, downloadedState())
         assertTrue("Cancel must keep the downloaded file", downloadFile.exists())
 
-        composeRule.onNodeWithText("3 Delete download").performClick()
-        composeRule.waitUntilExactlyOneExists(
-            hasText(DELETE_DOWNLOAD_MESSAGE),
-            timeoutMillis = 5_000,
-        )
-        composeRule.onNode(
-            hasText(DELETE_DOWNLOAD_CONFIRM) and hasAnyAncestor(isDialog()),
-        ).performClick()
+        app.episode.requestDeleteDownload()
+        app.episode.confirmDeleteDownload()
         composeRule.waitUntil(timeoutMillis = 5_000) {
             composeRule.waitForIdle()
             downloadedState() == DownloadState.NONE.name && !downloadFile.exists()
@@ -168,19 +157,8 @@ class DestructiveActionConfirmationFlowTest {
     }
 
     private fun openShowOptions() {
-        composeRule.waitUntilExactlyOneExists(hasText("Podcasts"), timeoutMillis = 10_000)
-        press(KeyEvent.KEYCODE_STAR)
-        composeRule.waitUntilExactlyOneExists(hasText("3 Subscriptions"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("3 Subscriptions").performClick()
-        composeRule.waitUntilExactlyOneExists(hasText(SHOW_TITLE), timeoutMillis = 5_000)
-        composeRule.onNodeWithText(SHOW_TITLE).performClick()
-        composeRule.waitUntilExactlyOneExists(hasText("Filter: All"), timeoutMillis = 5_000)
-        press(KeyEvent.KEYCODE_STAR)
-        composeRule.waitUntilExactlyOneExists(hasText("Show options"), timeoutMillis = 5_000)
-    }
-
-    private fun press(keyCode: Int) {
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(keyCode) }
+        app.home.awaitLoaded(timeoutMillis = 10_000)
+        app.show.openOptionsFromSubscriptions(SHOW_TITLE)
     }
 
     private fun episode(id: String, title: String) = EpisodeEntity(
@@ -224,6 +202,5 @@ class DestructiveActionConfirmationFlowTest {
         const val MARK_ALL_CONFIRM = "Mark all"
         const val DELETE_DOWNLOAD_MESSAGE =
             "Delete the downloaded audio file? It can be downloaded again."
-        const val DELETE_DOWNLOAD_CONFIRM = "Delete"
     }
 }

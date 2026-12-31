@@ -2,26 +2,24 @@ package com.crowleysimon.podcasts
 
 import android.content.Context
 import android.view.KeyEvent
-import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performKeyInput
-import androidx.compose.ui.test.pressKey
 import androidx.test.core.app.ApplicationProvider
 import com.crowleysimon.podcasts.data.DownloadRepository
 import com.crowleysimon.podcasts.data.DownloadState
 import com.crowleysimon.podcasts.data.EpisodeEntity
 import com.crowleysimon.podcasts.data.PodcastRepository
 import com.crowleysimon.podcasts.data.PodcastsDatabase
+import com.crowleysimon.podcasts.downloads.DownloadReconciler
+import com.crowleysimon.podcasts.downloads.DownloadWorkStatus
+import com.crowleysimon.podcasts.di.RecordingDownloadWorkInspector
 import com.crowleysimon.podcasts.settings.SettingsStore
-import com.crowleysimon.podcasts.testing.dispatchKey
+import com.crowleysimon.podcasts.testing.robots.PodcastsAppRobot
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
@@ -62,7 +60,9 @@ class DownloadStorageLifecycleFlowTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val app = PodcastsAppRobot()
+
+    private val composeRule get() = app.composeRule
 
     @Inject
     lateinit var podcasts: PodcastRepository
@@ -75,6 +75,12 @@ class DownloadStorageLifecycleFlowTest {
 
     @Inject
     lateinit var settings: SettingsStore
+
+    @Inject
+    lateinit var reconciler: DownloadReconciler
+
+    @Inject
+    lateinit var workInspector: RecordingDownloadWorkInspector
 
     private val context: Context
         get() = ApplicationProvider.getApplicationContext()
@@ -157,7 +163,7 @@ class DownloadStorageLifecycleFlowTest {
     // ------------------------------------------------------------------- cap
 
     @Test
-    fun openingDownloadsUnderAShrunkCapDropsTheOldestPlayedDownloadAndKeepsTheUnplayedOne() {
+    fun applicationStartupUnderAShrunkCapDropsTheOldestPlayedDownloadAndKeepsTheUnplayedOne() {
         // Two played downloads and one unplayed, so the cap has a choice to make: the
         // policy is "played first, oldest first", and the unplayed one must survive even
         // though dropping it would be simpler.
@@ -165,15 +171,12 @@ class DownloadStorageLifecycleFlowTest {
         val newer = downloaded("e2", "Played newer", played = true, bytes = 10, playedAt = 2_000)
         val unplayed = downloaded("e3", "Still unplayed", played = false, bytes = 10)
         // 30 bytes of downloads against a 25 byte cap: one file has to go, and only one.
-        runBlocking { settings.setStorageCapBytes(25) }
-
-        openDownloads()
-
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            // The cap eviction is triggered by opening Downloads (navigation/store), not a click, and it runs off the composition; only this pump lets it land.
-            composeRule.waitForIdle()
-            runBlocking { downloads.getEpisode("e1")!!.downloadState == DownloadState.NONE.name }
+        runBlocking {
+            settings.setStorageCapBytes(25)
+            reconciler.reconcileAndEnforceCap()
         }
+
+
         assertFalse("the oldest played download should be gone, was $oldest", oldest.exists())
         // 25 bytes against a 25 byte cap is satisfied, so the eviction stops here rather
         // than emptying the library.
@@ -187,41 +190,33 @@ class DownloadStorageLifecycleFlowTest {
             DownloadState.DOWNLOADED.name,
             runBlocking { downloads.getEpisode("e3")!!.downloadState },
         )
-        // The summary is the user's only view of the cap, so it has to reflect the
-        // eviction rather than the pre-eviction total.
-        composeRule.waitUntilExactlyOneExists(
-            hasText("Storage: 20 B of 25 B"),
-            timeoutMillis = 5_000,
-        )
     }
 
     // ------------------------------------------------------------- reconcile
 
     @Test
-    fun openingDownloadsRemovesAnOrphanedFileButKeepsAnInFlightOne() {
+    fun applicationStartupRemovesAnOrphanedFileButKeepsAnInFlightOne() {
         val kept = downloaded("e1", "Episode one", played = false, bytes = 10)
-        // A file nothing points at: an interrupted write, or a row that was reset without
-        // the delete landing. It is invisible on screen and it is storage the user cannot
-        // get back, so the screen's own reconcile pass is what reclaims it.
+        // A file nothing points at: an interrupted write, or a row reset without the
+        // delete landing. Startup recovery reclaims it before Downloads is opened.
         val orphan = File(downloadsRoot(), "leftover.mp3").apply {
             parentFile?.mkdirs()
             writeBytes(ByteArray(4))
         }
         // A partial file for a download that is still in flight. It is equally unreferenced
         // by any finished row, and deleting it is how a resumable download loses its work.
-        runBlocking { database.podcastDao().upsertEpisodes(listOf(queued("q1"))) }
+        runBlocking {
+            database.podcastDao().upsertEpisodes(listOf(queued("q1")))
+            workInspector.statuses["q1"] = DownloadWorkStatus.ENQUEUED
+        }
         val inFlight = File(downloadsRoot(), "q1.mp3.part").apply {
             parentFile?.mkdirs()
             writeBytes(ByteArray(6))
         }
 
-        openDownloads()
+        runBlocking { reconciler.reconcileAndEnforceCap() }
 
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            // Filesystem check driven by the screen's reconcile pass, which runs off the composition; only this pump lets the orphan delete land.
-            composeRule.waitForIdle()
-            !orphan.exists()
-        }
+
         assertFalse("the orphaned file should have been reclaimed, was $orphan", orphan.exists())
         assertTrue("the in-flight partial should have been kept, was $inFlight", inFlight.exists())
         assertTrue("the completed download should have been kept, was $kept", kept.exists())
@@ -332,35 +327,27 @@ class DownloadStorageLifecycleFlowTest {
 
     private fun openDownloads() {
         awaitHome()
-        press(KeyEvent.KEYCODE_STAR)
-        composeRule.waitUntilExactlyOneExists(hasText("More"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("4 Downloads").performClick()
-        composeRule.waitUntilExactlyOneExists(hasText("Downloads"), timeoutMillis = 5_000)
+        app.moreMenu.openDownloads()
     }
 
     private fun openSubscriptions() {
         awaitHome()
-        press(KeyEvent.KEYCODE_STAR)
-        composeRule.waitUntilExactlyOneExists(hasText("3 Subscriptions"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("3 Subscriptions").performClick()
+        app.moreMenu.openSubscriptions()
         composeRule.waitUntilExactlyOneExists(hasText(SHOW_TITLE), timeoutMillis = 5_000)
     }
 
     private fun openShowOptions() {
         // The subscriptions list holds focus, so OK opens the show and the show screen
         // takes focus itself; Star is the show's own options key.
-        composeRule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        app.dpadCenter()
         composeRule.waitUntilExactlyOneExists(hasText("Episode one"), timeoutMillis = 5_000)
-        press(KeyEvent.KEYCODE_STAR)
-        composeRule.waitUntilExactlyOneExists(hasText("Show options"), timeoutMillis = 5_000)
+        app.show.openOptions()
     }
 
-    private fun awaitHome() {
-        composeRule.waitUntilExactlyOneExists(hasText("Podcasts"), timeoutMillis = 10_000)
-    }
+    private fun awaitHome() = app.home.awaitLoaded(timeoutMillis = 10_000)
 
     private fun press(keyCode: Int) {
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(keyCode) }
+        app.pressKey(keyCode)
     }
 
     private companion object {

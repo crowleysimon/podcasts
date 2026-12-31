@@ -4,16 +4,14 @@ import android.content.Context
 import android.view.KeyEvent
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import com.crowleysimon.podcasts.data.DownloadRepository
 import com.crowleysimon.podcasts.data.DownloadState
 import com.crowleysimon.podcasts.data.EpisodeEntity
 import com.crowleysimon.podcasts.data.PodcastRepository
 import com.crowleysimon.podcasts.data.PodcastsDatabase
-import com.crowleysimon.podcasts.testing.dispatchKey
+import com.crowleysimon.podcasts.testing.robots.PodcastsAppRobot
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
@@ -38,7 +36,9 @@ class DownloadsFlowTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val app = PodcastsAppRobot()
+
+    private val composeRule get() = app.composeRule
 
     @Inject
     lateinit var podcasts: PodcastRepository
@@ -103,9 +103,7 @@ class DownloadsFlowTest {
     fun starOnTheDownloadsScreenOpensOptions() {
         openDownloads()
 
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_STAR) }
-
-        composeRule.waitUntilExactlyOneExists(hasText("Downloads options"), timeoutMillis = 5_000)
+        app.downloads.openOptions()
         composeRule.onNodeWithText("Delete all downloads", substring = true).assertIsDisplayed()
     }
 
@@ -113,19 +111,14 @@ class DownloadsFlowTest {
     fun okOnADownloadedRowOpensTheEpisodeDetail() {
         openDownloads()
 
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_DPAD_CENTER) }
+        app.pressKey(KeyEvent.KEYCODE_DPAD_CENTER)
 
-        composeRule.waitUntilExactlyOneExists(hasText("3 Delete download"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("3 Delete download").performClick()
-        composeRule.waitUntilExactlyOneExists(
-            hasText("Delete the downloaded audio file? It can be downloaded again."),
-            timeoutMillis = 5_000,
-        )
-        composeRule.onNodeWithText("Delete").performClick()
+        app.episode.requestDeleteDownload()
+        app.episode.confirmDeleteDownload()
 
-        composeRule.waitUntil(timeoutMillis = 5_000) {
+        app.await {
             // Room read of the download state after "3 Delete download"; the click does not pump.
-            composeRule.waitForIdle()
+            app.waitForIdle()
             runBlocking { downloads.getEpisode("e1")!!.downloadState } == DownloadState.NONE.name
         }
         runBlocking { assertEquals(DownloadState.NONE.name, downloads.getEpisode("e1")!!.downloadState) }
@@ -141,20 +134,14 @@ class DownloadsFlowTest {
         )
 
         // Focus lands on the newest download, e1. Star is the row's context action.
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_STAR) }
+        app.pressKey(KeyEvent.KEYCODE_STAR)
 
-        composeRule.waitUntilExactlyOneExists(hasText("3 Delete download"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("3 Delete download").performClick()
+        app.episode.requestDeleteDownload()
+        app.episode.confirmDeleteDownload()
 
-        composeRule.waitUntilExactlyOneExists(
-            hasText("Delete the downloaded audio file? It can be downloaded again."),
-            timeoutMillis = 5_000,
-        )
-        composeRule.onNodeWithText("Delete").performClick()
-
-        composeRule.waitUntil(timeoutMillis = 5_000) {
+        app.await {
             // Room read of the download state after "3 Delete download"; the click does not pump.
-            composeRule.waitForIdle()
+            app.waitForIdle()
             runBlocking { downloads.getEpisode("e1")!!.downloadState } == DownloadState.NONE.name
         }
         composeRule.waitUntilDoesNotExist(hasText("Episode e1"), timeoutMillis = 5_000)
@@ -217,10 +204,7 @@ class DownloadsFlowTest {
     }
 
     private fun openDownloads() {
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_STAR) }
-        composeRule.waitUntilExactlyOneExists(hasText("More"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("4 Downloads").performClick()
-
+        app.moreMenu.openDownloads()
         composeRule.waitUntilExactlyOneExists(hasText("Episode e1"), timeoutMillis = 5_000)
     }
 }

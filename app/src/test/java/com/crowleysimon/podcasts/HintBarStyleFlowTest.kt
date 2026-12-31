@@ -1,14 +1,12 @@
 package com.crowleysimon.podcasts
 
 import android.content.Context
-import android.view.KeyEvent
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.datastore.preferences.preferencesDataStoreFile
 import androidx.test.core.app.ApplicationProvider
-import com.crowleysimon.podcasts.testing.dispatchKey
+import com.crowleysimon.podcasts.testing.robots.PodcastsAppRobot
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
@@ -28,7 +26,9 @@ class HintBarStyleFlowTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val app = PodcastsAppRobot()
+
+    private val composeRule get() = app.composeRule
 
     @Before
     fun setUp() {
@@ -37,16 +37,14 @@ class HintBarStyleFlowTest {
 
     @Test
     fun `the default style shows the hint bar`() {
-        composeRule.waitUntilExactlyOneExists(hasText("Podcasts"), timeoutMillis = 5_000)
+        app.home.awaitLoaded()
         composeRule.waitUntilExactlyOneExists(hasText("Play/Pause"), timeoutMillis = 5_000)
     }
 
     @Test
     fun `driving the settings row to off hides the hint bar`() {
-        composeRule.waitUntilExactlyOneExists(hasText("Podcasts"), timeoutMillis = 5_000)
-        composeRule.waitUntilExactlyOneExists(hasText("More"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("More").performClick()
-        composeRule.onNodeWithText("8 Settings").performClick()
+        app.home.awaitLoaded()
+        app.moreMenu.openSettings()
 
         // The row cycles Default -> Compact -> Off. Drive it with OK rather than
         // writing the store, so the row's wiring and the rendering are both under
@@ -58,17 +56,14 @@ class HintBarStyleFlowTest {
         composeRule.onNodeWithText("Hint bar: Compact").performClick()
         composeRule.waitUntilExactlyOneExists(hasText("Hint bar: Off"), timeoutMillis = 5_000)
 
-        pressBack()
+        app.back()
+        app.waitForIdle()
         composeRule.waitUntilExactlyOneExists(hasText("8 Settings"), timeoutMillis = 5_000)
-        pressBack()
-        composeRule.waitUntilExactlyOneExists(hasText("Podcasts"), timeoutMillis = 5_000)
+        app.back()
+        app.waitForIdle()
+        app.home.awaitLoaded()
 
         composeRule.onNodeWithText("Play/Pause").assertDoesNotExist()
-    }
-
-    private fun pressBack() {
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_BACK) }
-        composeRule.waitForIdle()
     }
 
     @Test

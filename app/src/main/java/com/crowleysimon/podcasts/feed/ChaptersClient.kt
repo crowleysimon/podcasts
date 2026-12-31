@@ -1,6 +1,7 @@
 package com.crowleysimon.podcasts.feed
 
 import com.crowleysimon.podcasts.data.ParsedChapter
+import com.crowleysimon.podcasts.network.readCapped
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
@@ -44,7 +45,8 @@ class HttpChaptersClient @Inject constructor(
             .build()
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) error("Chapters HTTP ${response.code}")
-            val body = response.body.string().ifEmpty { error("Empty chapters response") }
+            val body = response.body.readCapped(MAX_BODY_BYTES, "Chapters response")
+                .ifEmpty { error("Empty chapters response") }
             val parsed = json.decodeFromString<ChaptersResponse>(body).chapters.mapNotNull { chapter ->
                 val start = chapter.startTime ?: return@mapNotNull null
                 ParsedChapter(
@@ -55,6 +57,9 @@ class HttpChaptersClient @Inject constructor(
             }
             normaliseChapters(parsed)
         }
+    }
+    companion object {
+        const val MAX_BODY_BYTES: Long = 1024L * 1024
     }
 }
 

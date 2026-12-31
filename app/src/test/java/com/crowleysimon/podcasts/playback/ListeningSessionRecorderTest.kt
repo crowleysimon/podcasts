@@ -5,10 +5,18 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.crowleysimon.podcasts.data.ListeningSessionEntity
 import com.crowleysimon.podcasts.data.ListeningStatsRepository
+import com.crowleysimon.podcasts.data.ListeningTotals
+import com.crowleysimon.podcasts.data.ListeningSessionDao
 import com.crowleysimon.podcasts.data.PodcastsDatabase
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneId
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -228,6 +236,45 @@ class ListeningSessionRecorderTest {
         val session = sessions().single()
         assertEquals(30_000L, session.introSkippedMs)
         assertEquals(45_000L, session.outroSkippedMs)
+    }
+
+    @Test
+    fun cancelledCloseRetainsTheSessionForFinalFlush() = runTest {
+        val insertStarted = CompletableDeferred<Unit>()
+        var attempts = 0
+        val recorded = mutableListOf<ListeningSessionEntity>()
+        val dao = object : ListeningSessionDao {
+            override suspend fun insert(session: ListeningSessionEntity) {
+                attempts++
+                if (attempts == 1) {
+                    insertStarted.complete(Unit)
+                    awaitCancellation()
+                }
+                recorded += session
+            }
+
+            override suspend fun sessions() = recorded.toList()
+            override fun observeTotals(): Flow<ListeningTotals> = emptyFlow()
+        }
+        val recorder = ListeningSessionRecorder(
+            stats = ListeningStatsRepository(dao),
+            clock = clock,
+            identity = { SessionIdentity("p1", "Show") },
+            snapshot = { snapshotValue },
+        )
+        playing()
+        recorder.onTick()
+        clock.advance(1_000)
+        playing(positionMs = 1_000)
+        recorder.onTick()
+
+        val cancelledClose = launch { recorder.stop() }
+        insertStarted.await()
+        cancelledClose.cancelAndJoin()
+        recorder.stop()
+
+        assertEquals(2, attempts)
+        assertEquals(1_000L, recorded.single().wallMs)
     }
 
     @Test

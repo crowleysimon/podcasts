@@ -8,7 +8,6 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelected
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -22,8 +21,8 @@ import com.crowleysimon.podcasts.data.PodcastsDatabase
 import com.crowleysimon.podcasts.feed.ChapterRefresher
 import com.crowleysimon.podcasts.playback.PlaybackConnection
 import com.crowleysimon.podcasts.testing.PlaybackServiceRule
-import com.crowleysimon.podcasts.testing.dispatchKey
 import com.crowleysimon.podcasts.testing.nextStartedIntent
+import com.crowleysimon.podcasts.testing.robots.PodcastsAppRobot
 import com.crowleysimon.podcasts.testing.testMp3CodecConfig
 import com.crowleysimon.podcasts.testing.writeSilenceWav
 import dagger.hilt.android.testing.HiltAndroidRule
@@ -55,7 +54,9 @@ class ShowEpisodeLinksChaptersFlowTest {
     val codecs = testMp3CodecConfig()
 
     @get:Rule(order = 3)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val app = PodcastsAppRobot()
+
+    private val composeRule get() = app.composeRule
 
     @Inject
     lateinit var podcasts: PodcastRepository
@@ -154,7 +155,7 @@ class ShowEpisodeLinksChaptersFlowTest {
     fun showEpisodeLinksAndChaptersFlow() {
         composeRule.waitUntilExactlyOneExists(hasText("Podcasts"), timeoutMillis = 5_000)
 
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_STAR) }
+        app.pressKey(KeyEvent.KEYCODE_STAR)
         composeRule.waitUntilExactlyOneExists(hasText("3 Subscriptions"), timeoutMillis = 5_000)
         composeRule.onNodeWithText("3 Subscriptions").performClick()
         composeRule.waitUntilExactlyOneExists(hasText(SHOW_TITLE), timeoutMillis = 5_000)
@@ -177,7 +178,7 @@ class ShowEpisodeLinksChaptersFlowTest {
             "https://example.com/page",
             composeRule.activity.nextStartedIntent()?.data.toString(),
         )
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_BACK) }
+        app.back()
         composeRule.waitUntilExactlyOneExists(hasText("1 Play/Resume"), timeoutMillis = 5_000)
         composeRule.waitUntilExactlyOneExists(hasText("8 Open episode page"), timeoutMillis = 5_000)
         composeRule.onNodeWithText("8 Open episode page").performClick()
@@ -213,7 +214,7 @@ class ShowEpisodeLinksChaptersFlowTest {
             },
         ) { "the chapter seek did not move the position" }
 
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_STAR) }
+        app.pressKey(KeyEvent.KEYCODE_STAR)
         composeRule.waitUntilExactlyOneExists(hasText("1 Mark played"), timeoutMillis = 5_000)
         composeRule.onNodeWithText("1 Mark played").performClick()
         composeRule.waitUntil(timeoutMillis = 5_000) {
@@ -249,16 +250,16 @@ class ShowEpisodeLinksChaptersFlowTest {
         }
         openEpisode()
 
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_7) }
+        app.pressKey(KeyEvent.KEYCODE_7)
         composeRule.waitUntilExactlyOneExists(hasText("Links"), timeoutMillis = 5_000)
         composeRule.waitUntilExactlyOneExists(hasText("First link"), timeoutMillis = 5_000)
         composeRule.waitUntilExactlyOneExists(hasText("Second link"), timeoutMillis = 5_000)
 
         assertRowSelected("First link")
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_DPAD_DOWN) }
+        app.pressKey(KeyEvent.KEYCODE_DPAD_DOWN)
         composeRule.waitForIdle()
         assertRowSelected("Second link")
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_DPAD_CENTER) }
+        app.pressKey(KeyEvent.KEYCODE_DPAD_CENTER)
         composeRule.waitForIdle()
         assertEquals(
             "OK must open the highlighted link, not the first one",
@@ -307,7 +308,7 @@ class ShowEpisodeLinksChaptersFlowTest {
     fun starIsANoOpOnTheEpisode() {
         openEpisode()
 
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_STAR) }
+        app.pressKey(KeyEvent.KEYCODE_STAR)
         // Star is a no-op here, so there is no effect to converge on. Settle the
         // screen swap and require the Episode screen to still be the one showing
         // before asserting that no options screen opened.
@@ -321,10 +322,10 @@ class ShowEpisodeLinksChaptersFlowTest {
     fun numberKeysToggleEpisodeActions() {
         openEpisode()
 
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_2) }
+        app.pressKey(KeyEvent.KEYCODE_2)
         composeRule.waitUntilExactlyOneExists(hasText("2 Remove from queue"), timeoutMillis = 5_000)
 
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_4) }
+        app.pressKey(KeyEvent.KEYCODE_4)
         composeRule.waitUntilExactlyOneExists(hasText("4 Mark unplayed"), timeoutMillis = 5_000)
     }
 
@@ -354,13 +355,13 @@ class ShowEpisodeLinksChaptersFlowTest {
         composeRule.onNodeWithText("1. Intro").performClick()
         composeRule.waitUntilExactlyOneExists(hasText("Now Playing"), timeoutMillis = 5_000)
 
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_STAR) }
+        app.pressKey(KeyEvent.KEYCODE_STAR)
         composeRule.waitUntilExactlyOneExists(hasText("1 Mark played"), timeoutMillis = 5_000)
         composeRule.waitForIdle()
 
         // A number key sent while the sheet is top reaches the focused row:
         // 1 marks the playing episode played and the row relabels.
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_1) }
+        app.pressKey(KeyEvent.KEYCODE_1)
         composeRule.waitUntilExactlyOneExists(hasText("1 Mark unplayed"), timeoutMillis = 5_000)
         composeRule.waitUntil(timeoutMillis = 5_000) {
             // The condition reads Room, not a node, so it does not pump the
@@ -373,11 +374,11 @@ class ShowEpisodeLinksChaptersFlowTest {
         // DpadList/FocusableRow pair exists for. The hint bar stays hidden on
         // the options menu, and OK runs the highlighted Share row.
         composeRule.onNodeWithTag("hint-bar").assertDoesNotExist()
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_DPAD_DOWN) }
+        app.pressKey(KeyEvent.KEYCODE_DPAD_DOWN)
         composeRule.waitForIdle()
         assertRowSelected("2 Share episode")
 
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_DPAD_CENTER) }
+        app.pressKey(KeyEvent.KEYCODE_DPAD_CENTER)
         composeRule.waitForIdle()
 
         val chooser = composeRule.activity.nextStartedIntent()
@@ -436,20 +437,17 @@ class ShowEpisodeLinksChaptersFlowTest {
     }
 
     private fun openEpisode() {
-        composeRule.waitUntilExactlyOneExists(hasText("Podcasts"), timeoutMillis = 5_000)
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_STAR) }
-        composeRule.waitUntilExactlyOneExists(hasText("3 Subscriptions"), timeoutMillis = 5_000)
-        composeRule.onNodeWithText("3 Subscriptions").performClick()
+        app.home.awaitLoaded()
+        app.moreMenu.openSubscriptions()
         composeRule.waitUntilExactlyOneExists(hasText(SHOW_TITLE), timeoutMillis = 5_000)
         composeRule.onNodeWithText(SHOW_TITLE).performClick()
         composeRule.waitUntilExactlyOneExists(hasText(EPISODE_TITLE), timeoutMillis = 5_000)
-        composeRule.onNodeWithText(EPISODE_TITLE).performClick()
-        composeRule.waitUntilExactlyOneExists(hasText("1 Play/Resume"), timeoutMillis = 5_000)
+        app.episode.openFromList(EPISODE_TITLE)
     }
 
     private fun pressDown() {
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(KeyEvent.KEYCODE_DPAD_DOWN) }
-        composeRule.waitForIdle()
+        app.pressKey(KeyEvent.KEYCODE_DPAD_DOWN)
+        app.waitForIdle()
     }
 
     private fun seedLongNotes() {

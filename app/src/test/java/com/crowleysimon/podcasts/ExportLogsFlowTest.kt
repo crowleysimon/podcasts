@@ -3,17 +3,14 @@ package com.crowleysimon.podcasts
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
-import android.view.KeyEvent
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.crowleysimon.podcasts.data.PodcastRepository
 import com.crowleysimon.podcasts.data.PodcastsDatabase
 import com.crowleysimon.podcasts.diagnostics.DiagnosticLog
-import com.crowleysimon.podcasts.testing.dispatchKey
 import com.crowleysimon.podcasts.testing.nextStartedIntent
-import com.crowleysimon.podcasts.testing.pressDownUntilRowDisplayed
+import com.crowleysimon.podcasts.testing.robots.PodcastsAppRobot
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
@@ -39,7 +36,9 @@ class ExportLogsFlowTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val app = PodcastsAppRobot()
+
+    private val composeRule get() = app.composeRule
 
     @Inject
     lateinit var podcasts: PodcastRepository
@@ -72,18 +71,10 @@ class ExportLogsFlowTest {
         }
     }
 
-    private fun press(keyCode: Int) {
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(keyCode) }
-        composeRule.waitForIdle()
-    }
-
     private fun openSettingsAndFocusExportLogs() {
-        composeRule.waitUntilExactlyOneExists(hasText("Podcasts"), timeoutMillis = 5_000)
-        press(KeyEvent.KEYCODE_STAR)
-        composeRule.waitUntilExactlyOneExists(hasText("8 Settings", substring = true), timeoutMillis = 5_000)
-        press(KeyEvent.KEYCODE_8)
-        composeRule.waitUntilExactlyOneExists(hasText("Theme: ", substring = true), timeoutMillis = 5_000)
-        composeRule.pressDownUntilRowDisplayed("Export logs", maxPresses = 30)
+        app.home.awaitLoaded()
+        app.moreMenu.openSettingsByKey()
+        app.settings.scrollToExportLogs(maxPresses = 30)
     }
 
     private val started = mutableListOf<Intent>()

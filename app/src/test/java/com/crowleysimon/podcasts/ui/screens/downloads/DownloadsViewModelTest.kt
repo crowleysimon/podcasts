@@ -66,7 +66,10 @@ class DownloadsViewModelTest {
             expeditedFlags += expedited
         }
 
-        override fun cancel(episodeId: String) = Unit
+        val cancelled = mutableListOf<String>()
+        override fun cancel(episodeId: String) {
+            cancelled += episodeId
+        }
     }
 
     @Before
@@ -100,7 +103,6 @@ class DownloadsViewModelTest {
     private fun viewModel(scheduler: DownloadScheduler = FakeScheduler()): DownloadsViewModel =
         DownloadsViewModel(
             downloads = downloads,
-            storage = StorageManager(downloads, context),
             enqueuer = DownloadEnqueuer(downloads, scheduler),
             settings = settings,
             clock = clock,
@@ -151,6 +153,24 @@ class DownloadsViewModelTest {
                 ),
             ),
         )
+    }
+
+    @Test
+    fun `queued downloads are listed separately and can be cancelled`() = runTest {
+        seedEpisode("waiting")
+        downloads.markQueued("waiting")
+        val scheduler = FakeScheduler()
+        val vm = viewModel(scheduler)
+
+        val queued = vm.items.value.filterIsInstance<DownloadItem.Queued>()
+        assertEquals(listOf("waiting"), queued.map { it.item.episode.id })
+        assertFalse(vm.items.value.any { it is DownloadItem.Downloading })
+
+        vm.cancel("waiting")
+
+        assertEquals(listOf("waiting"), scheduler.cancelled)
+        assertEquals(DownloadState.NONE.name, downloads.getEpisode("waiting")!!.downloadState)
+        assertEquals("Download cancelled", vm.status.value)
     }
 
     @Test
@@ -266,29 +286,4 @@ class DownloadsViewModelTest {
         }
     }
 
-    @Test
-    fun `opening the screen enforces the storage cap`() = runBlocking {
-        seedEpisode("played")
-        seedEpisode("unplayed")
-        val playedFile = File(context.filesDir, "downloads/pod/played.mp3").apply {
-            parentFile?.mkdirs()
-            writeBytes(ByteArray(600))
-        }
-        val unplayedFile = File(context.filesDir, "downloads/pod/unplayed.mp3").apply {
-            parentFile?.mkdirs()
-            writeBytes(ByteArray(600))
-        }
-        downloads.markDownloaded("played", playedFile.absolutePath, 600)
-        downloads.markDownloaded("unplayed", unplayedFile.absolutePath, 600)
-        episodes.setPlayed("played", true)
-        settings.setStorageCapBytes(700)
-
-        viewModel()
-        awaitDownloadState("played", DownloadState.NONE.name)
-
-        assertEquals(DownloadState.NONE.name, downloads.getEpisode("played")!!.downloadState)
-        assertFalse(playedFile.exists())
-        assertEquals(DownloadState.DOWNLOADED.name, downloads.getEpisode("unplayed")!!.downloadState)
-        assertTrue(unplayedFile.exists())
-    }
 }

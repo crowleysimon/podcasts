@@ -224,7 +224,6 @@ class LongRowTextEllipsisTest {
         val navigator = Navigator()
         val viewModel = DownloadsViewModel(
             downloads = downloads,
-            storage = StorageManager(downloads, context),
             enqueuer = DownloadEnqueuer(downloads, FakeScheduler()),
             settings = settings,
             clock = clock,

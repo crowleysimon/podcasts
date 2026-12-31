@@ -113,7 +113,6 @@ class DownloadsMoreScreenTest {
     private fun showScreen() {
         val downloadsViewModel = DownloadsViewModel(
             downloads = downloads,
-            storage = StorageManager(downloads, context),
             enqueuer = DownloadEnqueuer(downloads, NoopDownloadScheduler()),
             settings = settings,
             clock = clock,

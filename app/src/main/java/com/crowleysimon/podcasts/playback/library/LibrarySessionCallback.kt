@@ -12,7 +12,9 @@ import androidx.media3.session.MediaLibraryService.MediaLibrarySession
 import androidx.media3.session.MediaSession
 import androidx.media3.session.SessionError
 import com.crowleysimon.podcasts.R
+import com.crowleysimon.podcasts.playback.PlaybackControllerPolicy
 import com.google.common.collect.ImmutableList
+import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.SettableFuture
 import java.io.File
@@ -29,6 +31,7 @@ open class LibrarySessionCallback(
     private val scope: CoroutineScope,
     private val dispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
     private val context: Context,
+    private val controllerPolicy: PlaybackControllerPolicy = PlaybackControllerPolicy(context.packageName),
 ) : MediaLibrarySession.Callback {
 
     constructor(
@@ -50,8 +53,11 @@ open class LibrarySessionCallback(
         session: MediaLibrarySession,
         browser: MediaSession.ControllerInfo,
         params: LibraryParams?,
-    ): ListenableFuture<LibraryResult<MediaItem>> = future {
-        LibraryResult.ofItem(rootItem(), params)
+    ): ListenableFuture<LibraryResult<MediaItem>> {
+        if (!canBrowse(browser)) return denied()
+        return future {
+            LibraryResult.ofItem(rootItem(), params)
+        }
     }
 
     override fun onGetChildren(
@@ -61,19 +67,25 @@ open class LibrarySessionCallback(
         page: Int,
         pageSize: Int,
         params: LibraryParams?,
-    ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = future {
-        LibraryResult.ofItemList(
-            library.children(parentId, page, pageSize).mapNotNull(::toMediaItem),
-            params,
-        )
+    ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> {
+        if (!canBrowse(browser)) return denied()
+        return future {
+            LibraryResult.ofItemList(
+                library.children(parentId, page, pageSize).mapNotNull(::toMediaItem),
+                params,
+            )
+        }
     }
 
     override fun onGetItem(
         session: MediaLibrarySession,
         browser: MediaSession.ControllerInfo,
         mediaId: String,
-    ): ListenableFuture<LibraryResult<MediaItem>> = future {
-        itemResult(library.item(mediaId))
+    ): ListenableFuture<LibraryResult<MediaItem>> {
+        if (!canBrowse(browser)) return denied()
+        return future {
+            itemResult(library.item(mediaId))
+        }
     }
 
     override fun onSearch(
@@ -81,12 +93,15 @@ open class LibrarySessionCallback(
         browser: MediaSession.ControllerInfo,
         query: String,
         params: LibraryParams?,
-    ): ListenableFuture<LibraryResult<Void>> = future {
-        val results = searchResults.search(query)
-        if (query.isNotEmpty()) {
-            session.notifySearchResultChanged(browser, query, results.size, params)
+    ): ListenableFuture<LibraryResult<Void>> {
+        if (!canBrowse(browser)) return denied()
+        return future {
+            val results = searchResults.search(query)
+            if (query.isNotEmpty()) {
+                session.notifySearchResultChanged(browser, query, results.size, params)
+            }
+            LibraryResult.ofVoid(params)
         }
-        LibraryResult.ofVoid(params)
     }
 
     override fun onGetSearchResult(
@@ -96,12 +111,35 @@ open class LibrarySessionCallback(
         page: Int,
         pageSize: Int,
         params: LibraryParams?,
-    ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = future {
-        LibraryResult.ofItemList(
-            searchResults.page(query, page, pageSize).mapNotNull(::toMediaItem),
-            params,
-        )
+    ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> {
+        if (!canBrowse(browser)) return denied()
+        return future {
+            LibraryResult.ofItemList(
+                searchResults.page(query, page, pageSize).mapNotNull(::toMediaItem),
+                params,
+            )
+        }
     }
+
+    override fun onAddMediaItems(
+        session: MediaSession,
+        controller: MediaSession.ControllerInfo,
+        mediaItems: List<MediaItem>,
+    ): ListenableFuture<List<MediaItem>> {
+        if (!controllerPolicy.capabilities(controller).queueMutations) {
+            return Futures.immediateFuture(emptyList())
+        }
+        return super.onAddMediaItems(session, controller, mediaItems)
+    }
+
+    internal fun canBrowse(controller: MediaSession.ControllerInfo): Boolean =
+        controllerPolicy.capabilities(controller).library
+
+    internal fun <T : Any> denied(): ListenableFuture<LibraryResult<T>> = Futures.immediateFuture(
+        LibraryResult.ofError<T>(
+            SessionError(SessionError.ERROR_PERMISSION_DENIED, "Controller cannot browse"),
+        ),
+    )
 
     internal fun itemResult(entry: LibraryEntry?): LibraryResult<MediaItem> =
         entry?.let(::toMediaItem)

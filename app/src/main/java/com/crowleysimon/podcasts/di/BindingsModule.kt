@@ -3,9 +3,11 @@ package com.crowleysimon.podcasts.di
 import com.crowleysimon.podcasts.downloads.AndroidDownloadNotifier
 import com.crowleysimon.podcasts.downloads.DownloadNotifier
 import com.crowleysimon.podcasts.downloads.DownloadScheduler
+import com.crowleysimon.podcasts.downloads.DownloadWorkInspector
 import com.crowleysimon.podcasts.downloads.Downloader
 import com.crowleysimon.podcasts.downloads.OkHttpDownloader
 import com.crowleysimon.podcasts.downloads.WorkManagerDownloadScheduler
+import com.crowleysimon.podcasts.downloads.WorkManagerDownloadWorkInspector
 import com.crowleysimon.podcasts.feed.ChaptersClient
 import com.crowleysimon.podcasts.feed.FeedParser
 import com.crowleysimon.podcasts.feed.HttpChaptersClient
@@ -76,6 +78,10 @@ abstract class BindingsModule {
     @Binds
     @Singleton
     abstract fun bindDownloadScheduler(impl: WorkManagerDownloadScheduler): DownloadScheduler
+
+    @Binds
+    @Singleton
+    abstract fun bindDownloadWorkInspector(impl: WorkManagerDownloadWorkInspector): DownloadWorkInspector
 
     @Binds
     @Singleton

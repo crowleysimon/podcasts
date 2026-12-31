@@ -427,12 +427,8 @@ class PlaybackServiceLifecycleFlowTest {
     fun smartDownloadLoopEnqueuesTheQualifyingPlayingEpisode() {
         runBlocking { settings.setSmartDownload(true) }
         startPlaying()
-        // Pause so the stream rebuild below cannot lose a live position; the
-        // service's loop reads the player position, not isPlaying.
-        playbackRule.withController(connection) { it.pause() }
-        check(playbackRule.pumpUntil(timeoutMs = 5_000) { !connection.state.value.isPlaying }) {
-            "playback did not pause"
-        }
+        // Keep playback demand active while the stream rebuilds; paused/idle services
+        // must not retain this periodic work.
         playbackRule.settle(100)
         playbackRule.withController(connection) { it.seekTo(45_000) }
         check(playbackRule.pumpUntil(timeoutMs = 5_000) { positionMs() >= 30_000 }) {

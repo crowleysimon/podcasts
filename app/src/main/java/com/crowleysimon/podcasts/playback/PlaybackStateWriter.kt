@@ -24,7 +24,7 @@ class PlaybackStateWriter(
     private var job: Job? = null
 
     fun start(snapshot: suspend () -> PlaybackSnapshot?) {
-        job?.cancel()
+        if (job?.isActive == true) return
         job = scope.launch {
             while (isActive) {
                 delay(intervalMs)

@@ -3,6 +3,8 @@ package com.crowleysimon.podcasts.di
 import android.content.Context
 import com.crowleysimon.podcasts.downloads.DownloadNotifier
 import com.crowleysimon.podcasts.downloads.DownloadScheduler
+import com.crowleysimon.podcasts.downloads.DownloadWorkInspector
+import com.crowleysimon.podcasts.downloads.DownloadWorkStatus
 import com.crowleysimon.podcasts.downloads.Downloader
 import com.crowleysimon.podcasts.downloads.WorkManagerDownloadScheduler
 import com.crowleysimon.podcasts.feed.ChaptersClient
@@ -39,6 +41,7 @@ import dagger.Provides
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import dagger.hilt.testing.TestInstallIn
+import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
 
@@ -167,6 +170,27 @@ object TestBindingsModule {
 
     @Provides
     @Singleton
+    fun provideRecordingDownloadWorkInspector(): RecordingDownloadWorkInspector =
+        RecordingDownloadWorkInspector()
+
+    @Provides
+    fun provideDownloadWorkInspector(
+        inspector: RecordingDownloadWorkInspector,
+    ): DownloadWorkInspector = inspector
+
+    @Provides
+    @Singleton
     fun provideDownloadNotifier(@ApplicationContext context: Context): DownloadNotifier =
         FakeDownloadNotifier(context)
+}
+
+@Singleton
+class RecordingDownloadWorkInspector @Inject constructor() : DownloadWorkInspector {
+    val statuses = mutableMapOf<String, DownloadWorkStatus>()
+    val queries = mutableListOf<String>()
+
+    override suspend fun statusFor(episodeId: String): DownloadWorkStatus {
+        queries += episodeId
+        return statuses[episodeId] ?: DownloadWorkStatus.INACTIVE
+    }
 }

@@ -13,7 +13,6 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelected
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -27,8 +26,7 @@ import com.crowleysimon.podcasts.network.PodcastSearchClient
 import com.crowleysimon.podcasts.network.PodcastSearchResult
 import com.crowleysimon.podcasts.testing.FakePodcastSearchClient
 import com.crowleysimon.podcasts.testing.MockPodcastNetworkRule
-import com.crowleysimon.podcasts.testing.dispatchKey
-import com.crowleysimon.podcasts.testing.holdKeyEvents
+import com.crowleysimon.podcasts.testing.robots.PodcastsAppRobot
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
@@ -62,7 +60,9 @@ class TextEntryGatesFlowTest {
     val hiltRule = HiltAndroidRule(this)
 
     @get:Rule(order = 1)
-    val composeRule = createAndroidComposeRule<MainActivity>()
+    val app = PodcastsAppRobot()
+
+    private val composeRule get() = app.composeRule
 
     @Inject
     lateinit var podcasts: PodcastRepository
@@ -125,27 +125,21 @@ class TextEntryGatesFlowTest {
     }
 
     private fun press(keyCode: Int) {
-        composeRule.runOnUiThread { composeRule.activity.dispatchKey(keyCode) }
-        composeRule.waitForIdle()
+        app.pressKey(keyCode)
+        app.waitForIdle()
     }
 
     /**
      * The real hold stream (`DOWN(0), DOWN(1), … UP`) through the activity, one
      * event per frame, as `KeyEventFlowTest` does.
      */
-    private fun hold(keyCode: Int, repeats: Int) {
-        for (event in holdKeyEvents(keyCode, repeats)) {
-            composeRule.runOnUiThread { composeRule.activity.dispatchKeyEvent(event) }
-            composeRule.waitForIdle()
-        }
-    }
+    private fun hold(keyCode: Int, repeats: Int) = app.holdKey(keyCode, repeats)
 
     private fun openMoreRow(number: Int, label: String) {
-        composeRule.waitUntilExactlyOneExists(hasText("Podcasts"), timeoutMillis = 5_000)
-        press(KeyEvent.KEYCODE_STAR)
+        app.home.awaitLoaded()
+        app.openMore()
         composeRule.waitUntilExactlyOneExists(hasText("$number $label", substring = true), timeoutMillis = 5_000)
         press(KeyEvent.KEYCODE_0 + number)
-        composeRule.waitForIdle()
     }
 
     private fun openAddUrl() {
@@ -155,12 +149,10 @@ class TextEntryGatesFlowTest {
 
     private fun openSearch() {
         openMoreRow(9, "Search")
-        composeRule.waitUntilExactlyOneExists(hasSetTextAction(), timeoutMillis = 5_000)
+        app.search.awaitShown()
     }
 
-    private fun type(text: String) {
-        composeRule.onNode(hasSetTextAction()).performTextInput(text)
-    }
+    private fun type(text: String) = app.search.typeQuery(text)
 
     // ------------------------------------------- FC-6: the Search field gate
 

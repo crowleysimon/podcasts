@@ -9,7 +9,6 @@ import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import com.crowleysimon.podcasts.diagnostics.DiagnosticLog
 import com.crowleysimon.podcasts.diagnostics.installDiagnosticCrashHandler
-import com.crowleysimon.podcasts.playback.PlaybackConnection
 import dagger.hilt.android.HiltAndroidApp
 import io.sentry.android.core.SentryAndroid
 import javax.inject.Inject
@@ -23,7 +22,7 @@ class PodcastsApplication : Application(), Configuration.Provider {
     lateinit var imageLoader: ImageLoader
 
     @Inject
-    lateinit var playbackConnection: PlaybackConnection
+    lateinit var bootstrap: ApplicationBootstrap
 
     @Inject
     lateinit var log: DiagnosticLog
@@ -65,6 +64,6 @@ class PodcastsApplication : Application(), Configuration.Provider {
                 "device=${Build.MANUFACTURER} ${Build.MODEL}",
         )
         SingletonImageLoader.setSafe { imageLoader }
-        playbackConnection.connect()
+        bootstrap.start()
     }
 }

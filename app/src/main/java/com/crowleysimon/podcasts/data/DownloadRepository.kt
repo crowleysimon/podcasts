@@ -17,6 +17,9 @@ class DownloadRepository @Inject constructor(
     fun observeFailed(): Flow<List<EpisodeListItem>> =
         dao.observeDownloadsByState(DownloadState.FAILED.name)
 
+    fun observeQueued(): Flow<List<EpisodeListItem>> =
+        dao.observeDownloadsByState(DownloadState.QUEUED.name)
+
     fun observeDownloading(): Flow<List<EpisodeListItem>> =
         dao.observeDownloadsByState(DownloadState.DOWNLOADING.name)
 
@@ -28,6 +31,8 @@ class DownloadRepository @Inject constructor(
     suspend fun totalDownloadedBytes(): Long = dao.totalDownloadedBytes()
 
     suspend fun activeCount(): Int = dao.activeDownloadCount()
+
+    suspend fun activeDownloads(): List<EpisodeEntity> = dao.activeDownloads()
 
     suspend fun activeDownloadIds(): List<String> = dao.activeDownloadIds()
 

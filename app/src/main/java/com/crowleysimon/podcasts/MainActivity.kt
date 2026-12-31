@@ -20,6 +20,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.crowleysimon.family.ui.components.FamilyHintBarStyle
 import com.crowleysimon.family.ui.components.LocalFamilyHintBarStyle
+import com.crowleysimon.podcasts.playback.PlaybackConnection
 import com.crowleysimon.podcasts.playback.PlaybackCoordinator
 import com.crowleysimon.podcasts.settings.HintBarStyle
 import com.crowleysimon.podcasts.settings.SettingsStore
@@ -45,6 +46,9 @@ class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var playback: PlaybackCoordinator
+
+    @Inject
+    lateinit var playbackConnection: PlaybackConnection
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -96,6 +100,20 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        // A normal UI launch does not need a service; reconnect after recreation only
+        // when this process's UI already requested playback from the shared connection.
+        if (playbackConnection.hasPlaybackDemand) playbackConnection.connect()
+    }
+
+    override fun onStop() {
+        // Releasing a MediaController does not stop its service/player, so background
+        // playback continues while this UI is gone.
+        playbackConnection.release()
+        super.onStop()
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {

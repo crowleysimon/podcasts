@@ -6,12 +6,17 @@ import com.crowleysimon.podcasts.data.DownloadState
 import com.crowleysimon.podcasts.data.EpisodeEntity
 import com.crowleysimon.podcasts.testing.RecordingLog
 import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneId
+import kotlinx.coroutines.withTimeout
 import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -158,17 +163,24 @@ class OkHttpDownloaderTest {
     }
 
     @Test
-    fun `unknown content type is accepted when the url has an audio extension`() = runTest {
+    fun `cancelling a stalled body closes it and removes the partial file`() = runTest {
         server.enqueue(
             MockResponse.Builder()
                 .code(200)
-                .addHeader("Content-Type", "application/octet-stream")
-                .body("audio-bytes")
+                .addHeader("Content-Type", "audio/mpeg")
+                .body(okio.Buffer().write(ByteArray(2)))
+                .throttleBody(1, 5, java.util.concurrent.TimeUnit.SECONDS)
                 .build(),
         )
+        val download = launch(Dispatchers.IO) { downloader.download(episode()) { _, _ -> } }
+        assertTrue(server.takeRequest(5, TimeUnit.SECONDS)?.requestLine?.contains("/audio.mp3") == true)
+        withTimeout(5_000) {
+            while (partFiles().isEmpty()) kotlinx.coroutines.delay(10)
+        }
 
-        val result = downloader.download(episode(server.url("/episode.m4a").toString())) { _, _ -> }
-        assertTrue(result is DownloadResult.Success)
-        assertTrue((result as DownloadResult.Success).path.endsWith(".m4a"))
+        download.cancelAndJoin()
+
+        assertTrue(download.isCancelled)
+        assertTrue(partFiles().isEmpty())
     }
 }

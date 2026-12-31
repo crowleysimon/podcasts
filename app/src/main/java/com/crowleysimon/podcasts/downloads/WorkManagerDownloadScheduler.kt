@@ -45,7 +45,7 @@ class WorkManagerDownloadScheduler @Inject constructor(
                 }
                 .build()
             WorkManager.getInstance(context).enqueueUniqueWork(
-                workName(episodeId),
+                downloadWorkName(episodeId),
                 ExistingWorkPolicy.KEEP,
                 request,
             )
@@ -53,8 +53,6 @@ class WorkManagerDownloadScheduler @Inject constructor(
     }
 
     override fun cancel(episodeId: String) {
-        WorkManager.getInstance(context).cancelUniqueWork(workName(episodeId))
+        WorkManager.getInstance(context).cancelUniqueWork(downloadWorkName(episodeId))
     }
-
-    private fun workName(episodeId: String): String = "download-$episodeId"
 }

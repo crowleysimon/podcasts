@@ -17,6 +17,7 @@ import com.crowleysimon.podcasts.playback.PlaybackCoordinator
 import com.crowleysimon.podcasts.playback.PlayerState
 import com.crowleysimon.podcasts.settings.SettingsStore
 import com.crowleysimon.podcasts.testing.MainDispatcherRule
+import com.crowleysimon.podcasts.work.RefreshCoordinator
 import com.crowleysimon.podcasts.work.RefreshScheduler
 import com.crowleysimon.podcasts.work.RefreshSummary
 import com.crowleysimon.podcasts.work.Refresher
@@ -31,12 +32,14 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -123,9 +126,14 @@ class HomeViewModelTest {
     ): HomeViewModel = HomeViewModel(
         podcasts = podcasts,
         episodes = episodes,
-        refresher = FakeRefresher(),
-        scheduler = FakeScheduler(),
-        settings = settings,
+        refreshJobs = RefreshCoordinator(
+            refresher = FakeRefresher(),
+            scheduler = FakeScheduler(),
+            podcasts = podcasts,
+            settings = settings,
+            clock = clock,
+            scope = scope,
+        ),
         connection = connection,
         coordinator = PlaybackCoordinator(connection, queue, episodes, settings),
         clock = clock,
@@ -336,9 +344,14 @@ class HomeViewModelTest {
         val vm = HomeViewModel(
             podcasts = podcasts,
             episodes = episodes,
-            refresher = refresher,
-            scheduler = FakeScheduler(),
-            settings = settings,
+            refreshJobs = RefreshCoordinator(
+                refresher = refresher,
+                scheduler = FakeScheduler(),
+                podcasts = podcasts,
+                settings = settings,
+                clock = clock,
+                scope = scope,
+            ),
             connection = connection,
             coordinator = PlaybackCoordinator(connection, queue, episodes, settings),
             clock = clock,
@@ -346,8 +359,13 @@ class HomeViewModelTest {
 
         vm.refreshNow()
 
+        // RefreshCoordinator deliberately executes on the injected application scope.
+        // Wait for its StateFlow instead of racing this test's Dispatchers.IO worker.
+        val state = withTimeout(5_000) {
+            vm.refreshState.filterIsInstance<RefreshUiState.Done>().first()
+        }
         assertEquals(1, refresher.calls)
-        assertEquals(RefreshUiState.Done(RefreshSummary(4, 0)), vm.refreshState.value)
+        assertEquals(RefreshUiState.Done(RefreshSummary(4, 0)), state)
     }
 
     @Test
